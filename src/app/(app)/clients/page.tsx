@@ -8,8 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Plus, Trash2, Loader2, Copy, CheckCircle2, AlertCircle,
-  UserCircle, Phone, X, Link as LinkIcon,
+  UserCircle, Phone, X, Link as LinkIcon, ListChecks,
 } from "lucide-react";
+import Link from "next/link";
 import { formatDate } from "@/lib/utils";
 import type { ClientDemand } from "@/types/database";
 import { findPlan, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
@@ -259,7 +260,9 @@ export default function ClientsPage() {
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <p className="font-medium">{d.client_name || "Sans nom"}</p>
+                      <Link href={`/clients/${d.id}`} className="font-medium hover:underline underline-offset-2">
+                        {d.client_name || "Sans nom"}
+                      </Link>
                       <Badge variant={d.is_active ? "default" : "secondary"}>{d.is_active ? "Actif" : "Inactif"}</Badge>
                       <Badge className={sourceLabels[d.source]?.color || ""}>{sourceLabels[d.source]?.label || d.source}</Badge>
                       <Badge className={sub.status === "expired" ? "bg-red-500/20 text-red-400" : sub.status === "trial" ? "bg-amber-500/20 text-amber-400" : "bg-green-500/20 text-green-400"}>
@@ -289,6 +292,12 @@ export default function ClientsPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                    <Link
+                      href={`/clients/${d.id}`}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input px-3 text-sm hover:bg-accent"
+                    >
+                      <ListChecks className="h-4 w-4" aria-hidden="true" /> Annonces
+                    </Link>
                     {!payment && (
                       <select
                         aria-label="Formule à activer"

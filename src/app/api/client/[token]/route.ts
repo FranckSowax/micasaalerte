@@ -1,6 +1,6 @@
 import { authorizeClient, withDeviceCookie } from "@/lib/client-auth";
-import { CLIENT_ACTIONS, decisionRow, isShownToClient, STATUS_BY_ACTION } from "@/lib/client-decision";
-import { isExpired } from "@/lib/annonce-lifetime";
+import { CLIENT_ACTIONS, decisionRow, STATUS_BY_ACTION } from "@/lib/client-decision";
+import { sendVisibility } from "@/lib/send-visibility";
 import { CRITERIA_FIELD_MESSAGES, CriteriaSchema, criteriaToRow } from "@/lib/demand-schema";
 import { DEFAULT_RADIUS_KM, locateAnnonce, locatePlace } from "@/lib/geo";
 import { applyLearning } from "@/lib/learning";
@@ -71,20 +71,23 @@ export async function GET(request: Request, props: { params: Promise<{ token: st
     // Même calcul que pour l'envoi : critères actuels, ajustés par ce que les avis ont appris.
     const match = applyLearning(matchDemand(annonce as unknown as Annonce, demand as unknown as ClientDemand), annonce as unknown as Annonce, profile);
     const clientStatus = (send.client_status as string) || "new";
-    // Supprimée par l'abonné : elle n'apparaît plus, mais la ligne reste pour ne pas la renvoyer.
-    if (!isShownToClient(clientStatus)) continue;
-    // Critères modifiés : une annonce encore « à trier » qui ne correspond plus n'est plus proposée.
-    // Celles que l'abonné a retenues ou supprimées restent visibles : c'est son propre tri.
-    // WHY: le secteur (localité, rayon) et les équipements ne sont pas des critères bloquants, ils
-    // pèsent sur le score. Une annonce hors de la nouvelle zone reste « éligible » mais tombe sous
-    // le seuil d'envoi : on la retire aussi, sinon changer de localité ne changerait rien à l'écran.
-    if (clientStatus === "new" && (!match.eligible || match.score < minScore)) continue;
-    // Annonce retirée (signalée par des abonnés, validée par l'agent ou par le seuil) : elle
-    // n'est plus proposée. Si l'abonné l'avait déjà classée, il la garde avec la mention du retrait.
+    // Règle partagée avec la fiche client de l'agent (lib/send-visibility) : annonce supprimée par
+    // l'abonné, ou encore « à trier » mais qui ne correspond plus, retirée ou de plus de 60 heures.
+    // Celles que l'abonné a retenues ou écartées restent visibles : c'est son propre tri.
+    // WHY: le secteur et les équipements pèsent sur le score sans être bloquants : sous le seuil,
+    // l'annonce est retirée aussi, sinon changer de localité ne changerait rien à l'écran.
+    const visibility = sendVisibility({
+      sendStatus: send.status as string,
+      clientStatus,
+      annonce: annonce as { status?: string | null; fb_posted_at?: string | null; created_at?: string | null },
+      alreadySeen: false,
+      eligible: match.eligible,
+      score: match.score,
+      minScore,
+    });
+    if (!visibility.shown) continue;
+    // Annonce retirée déjà classée par l'abonné : il la garde, avec la mention du retrait.
     const withdrawal = annonce.status === "archived" ? withdrawalOf(annonce.details as Record<string, unknown> | null) : null;
-    if (clientStatus === "new" && annonce.status === "archived") continue;
-    // Annonce de plus de 60 heures pas encore classée par l'abonné : plus affichée.
-    if (clientStatus === "new" && isExpired(annonce as { fb_posted_at?: string | null; created_at?: string | null })) continue;
     const point = locateAnnonce(annonce as Parameters<typeof locateAnnonce>[0]);
     items.push({
       id: annonce.id,
