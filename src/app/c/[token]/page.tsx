@@ -7,7 +7,7 @@ import { Nunito_Sans } from "next/font/google";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, BellOff, Check, Copy, ExternalLink, Flag, Heart, Home, HelpCircle, Loader2, LogOut, MapPin, MessageCircle, Phone, Play, Trash2, SlidersHorizontal, Sparkles, Wallet, X } from "lucide-react";
+import { AlertTriangle, BellOff, Check, ExternalLink, Flag, Heart, Home, HelpCircle, Loader2, LogOut, MapPin, MessageCircle, Phone, Play, Trash2, SlidersHorizontal, Sparkles, Wallet, X } from "lucide-react";
 import { criteriaError, CriteriaFields, criteriaPayload, EMPTY_CRITERIA, exigencesAreStrict, MAX_RADIUS_KM, MIN_RADIUS_KM, parseExigences, type CriteriaValue } from "@/components/criteria-form";
 import { Map, type MapMarker } from "@/components/map";
 import { ZONE_COLOR } from "@/lib/map-format";
@@ -340,23 +340,12 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
   const [panel, setPanel] = useState<"none" | "criteria" | "payment" | "stop">("none");
   const [criteria, setCriteria] = useState<CriteriaValue>(EMPTY_CRITERIA);
   const [plan, setPlan] = useState("day");
-  const [copied, setCopied] = useState(false);
   // Carte affichée d'emblée : l'abonné situe tout de suite les annonces de l'onglet ouvert.
   const [showMap, setShowMap] = useState(true);
   // Tri et filtres sous la carte : les filtres s'appliquent à la carte et à la liste, le tri à la liste.
   const [sort, setSort] = useState<ListingSort>("recent");
   const [filters, setFilters] = useState<ListingFilters>(NO_FILTERS);
 
-  /** Copie la référence de commande, à coller dans le menu Airtel Money. */
-  const copyReference = async (reference: string) => {
-    try {
-      await navigator.clipboard.writeText(reference);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // Presse-papiers refusé : la référence reste affichée en grand, à recopier.
-    }
-  };
   const [leaving, setLeaving] = useState(false);
   // Annonce pour laquelle l'abonné choisit la raison de « Pas pertinente ».
   const [reasonFor, setReasonFor] = useState<string | null>(null);
@@ -614,29 +603,6 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
     setSaving(false);
   };
 
-  const declarePayment = async () => {
-    setSaving(true);
-    setNotice(null);
-    try {
-      const res = await fetch(`/api/client/${params.token}/payment`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
-      });
-      if (res.ok) {
-        setPanel("none");
-        setNotice({ ok: true, text: "Paiement déclaré. Dès qu'il est vérifié, vous recevez un message WhatsApp et votre abonnement démarre." });
-        await load();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setNotice({ ok: false, text: data.error || "Enregistrement impossible" });
-      }
-    } catch {
-      setNotice({ ok: false, text: "Connexion impossible. Réessayez." });
-    }
-    setSaving(false);
-  };
-
   /** « Arrêter les envois » : plus d'annonces ni de WhatsApp ; seul l'agent peut relancer. */
   const stopSending = async () => {
     setSaving(true);
@@ -879,49 +845,16 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                     {sub.onlinePayment && (
                       <div className="space-y-2">
                         <Button className="w-full min-h-[48px] rounded-full" onClick={payOnline} disabled={saving}>
-                          {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Wallet className="h-4 w-4 mr-1" />} Payer {chosen.price.toLocaleString("fr-FR")} FCFA en ligne
+                          {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Wallet className="h-4 w-4 mr-1" />} Payer {chosen.price.toLocaleString("fr-FR")} FCFA
                         </Button>
                         <p className="text-xs text-muted-foreground text-center">
                           Airtel Money ou Moov Money, sur la page sécurisée E-Billing. Votre accès s&apos;ouvre dès que le paiement est confirmé.
                         </p>
                       </div>
                     )}
-                    {sub.onlinePayment && sub.payment && (
-                      <p className="text-sm font-medium pt-2 border-t border-border">Ou payez par code marchand :</p>
-                    )}
-                    {sub.payment ? (
-                      <>
-                        <div className="rounded-xl border-2 border-primary bg-primary/10 px-4 py-3 text-center">
-                          <p className="text-sm font-semibold">Votre référence de commande</p>
-                          <p className="text-3xl font-extrabold tracking-wider text-primary" translate="no">{sub.payment.reference}</p>
-                          <Button variant="outline" size="sm" className="mt-2" onClick={() => copyReference(sub.payment!.reference)}>
-                            <Copy className="h-4 w-4 mr-1" /> {copied ? "Copiée" : "Copier la référence"}
-                          </Button>
-                        </div>
-
-                        <div>
-                          <p className="text-sm font-semibold mb-2">Payez par {sub.payment.operator} :</p>
-                          <ol className="space-y-2 text-sm list-decimal pl-5">
-                            <li>Composez <span className="font-bold" translate="no">{sub.payment.ussd}</span> sur votre téléphone.</li>
-                            <li>Tapez <span className="font-bold">3</span> : Paiement.</li>
-                            <li>Tapez <span className="font-bold">10</span> : Autres.</li>
-                            <li>Entrez le code marchand <span className="font-bold" translate="no">{sub.payment.code}</span> ({sub.payment.name}).</li>
-                            <li>Entrez le montant : <span className="font-bold">{chosen.price.toLocaleString("fr-FR")}</span> FCFA.</li>
-                            <li>Entrez en référence : <span className="font-bold" translate="no">{sub.payment.reference}</span>.</li>
-                            <li>Validez avec votre code secret Airtel Money.</li>
-                          </ol>
-                        </div>
-
-                        <p className="text-sm text-muted-foreground">
-                          La référence est indispensable : sans elle, votre paiement ne peut pas être rattaché à votre abonnement. Un souci ? Appelez {sub.payment.name} au {sub.payment.contact}.
-                        </p>
-                        <Button className="w-full min-h-[48px] rounded-full" variant={sub.onlinePayment ? "outline" : "default"} onClick={declarePayment} disabled={saving}>
-                          {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Check className="h-4 w-4 mr-1" />} J&apos;ai payé avec cette référence
-                        </Button>
-                      </>
-                    ) : !sub.onlinePayment ? (
+                    {!sub.onlinePayment && (
                       <p className="text-sm text-muted-foreground">Le paiement est indisponible pour le moment. Réessayez dans quelques minutes.</p>
-                    ) : null}
+                    )}
                   </div>
                 )}
               </CardContent>
