@@ -193,8 +193,6 @@ interface Subscription {
   pendingPayment: boolean;
   /** Paiement Mobile Money en ligne disponible (Airtel Money, Moov Money). */
   onlinePayment?: boolean;
-  /** Numéro proposé pour le paiement, au format local (077123456). */
-  payPhone?: string;
 }
 
 interface Criteria {
@@ -342,8 +340,6 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
   const [panel, setPanel] = useState<"none" | "criteria" | "payment" | "stop">("none");
   const [criteria, setCriteria] = useState<CriteriaValue>(EMPTY_CRITERIA);
   const [plan, setPlan] = useState("day");
-  // Numéro Mobile Money du payeur : null tant que l'abonné n'a pas modifié celui proposé.
-  const [payPhone, setPayPhone] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   // Carte affichée d'emblée : l'abonné situe tout de suite les annonces de l'onglet ouvert.
   const [showMap, setShowMap] = useState(true);
@@ -591,35 +587,25 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
   };
 
   // Paiement en ligne : le serveur crée la facture, puis on part vers la page de paiement E-Billing.
-  // Avec un numéro : la demande de paiement arrive directement sur le téléphone, et l'abonné
-  // attend sur la page de vérification. Sans numéro (ou si l'envoi échoue) : page E-Billing.
-  const payOnline = async (phone?: string) => {
+  const payOnline = async () => {
     setSaving(true);
     setNotice(null);
     try {
       const res = await fetch(`/api/client/${params.token}/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(phone ? { plan, phone } : { plan }),
+        body: JSON.stringify({ plan }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success) {
+      if (res.ok && typeof data.redirect === "string") {
+        // Mémorisé pour le bouton « Retour à mon espace » de la page de vérification.
         try {
-          // Mémorisés pour la page de vérification : retour à l'espace, et écran « validez sur votre téléphone ».
           window.localStorage.setItem("mca_space_path", window.location.pathname);
-          if (data.mode === "push" && phone) window.sessionStorage.setItem("mca_pay_push", phone);
-          else window.sessionStorage.removeItem("mca_pay_push");
         } catch {
-          // Stockage indisponible : la page de vérification garde son écran générique.
+          // Stockage indisponible : la page de vérification renvoie au lien WhatsApp.
         }
-        if (data.mode === "push" && typeof data.reference === "string") {
-          window.location.assign(`/paiement/verification?ref=${encodeURIComponent(data.reference)}`);
-          return;
-        }
-        if (typeof data.redirect === "string") {
-          window.location.assign(data.redirect);
-          return;
-        }
+        window.location.assign(data.redirect);
+        return;
       }
       setNotice({ ok: false, text: data.error || "Paiement indisponible pour le moment." });
     } catch {
@@ -890,52 +876,16 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                         </button>
                       ))}
                     </div>
-                    {sub.onlinePayment && (() => {
-                      const phone = (payPhone ?? sub.payPhone ?? "").replace(/\D/g, "").slice(0, 9);
-                      const operator = /^07\d{7}$/.test(phone) ? "Airtel Money" : /^06\d{7}$/.test(phone) ? "Moov Money" : null;
-                      return (
-                        <form
-                          className="space-y-2"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (operator && !saving) payOnline(phone);
-                          }}
-                        >
-                          <label htmlFor="pay-phone" className="block text-sm font-medium">Votre numéro Airtel Money ou Moov Money</label>
-                          <input
-                            id="pay-phone"
-                            type="tel"
-                            inputMode="numeric"
-                            autoComplete="tel-national"
-                            maxLength={9}
-                            placeholder="077123456"
-                            value={phone}
-                            onChange={(e) => setPayPhone(e.target.value)}
-                            aria-describedby="pay-phone-hint"
-                            className="w-full min-h-[48px] rounded-xl border border-input bg-background px-4 text-lg font-semibold tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          />
-                          <p id="pay-phone-hint" className={`text-xs ${phone.length === 9 && !operator ? "text-destructive" : "text-muted-foreground"}`}>
-                            {operator
-                              ? `${operator} : vous recevez la demande de paiement sur ce téléphone.`
-                              : "9 chiffres, commençant par 07 (Airtel) ou 06 (Moov)."}
-                          </p>
-                          <Button type="submit" className="w-full min-h-[48px] rounded-full" disabled={saving || !operator}>
-                            {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Wallet className="h-4 w-4 mr-1" />} Payer {chosen.price.toLocaleString("fr-FR")} FCFA
-                          </Button>
-                          <p className="text-xs text-muted-foreground text-center">
-                            Vous validez avec votre code secret sur votre téléphone. Votre accès s&apos;ouvre dès que le paiement est confirmé.
-                          </p>
-                          <button
-                            type="button"
-                            className="mx-auto block min-h-[40px] text-sm font-semibold text-primary underline underline-offset-4 disabled:opacity-50"
-                            disabled={saving}
-                            onClick={() => payOnline()}
-                          >
-                            Payer sur la page E-Billing
-                          </button>
-                        </form>
-                      );
-                    })()}
+                    {sub.onlinePayment && (
+                      <div className="space-y-2">
+                        <Button className="w-full min-h-[48px] rounded-full" onClick={payOnline} disabled={saving}>
+                          {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Wallet className="h-4 w-4 mr-1" />} Payer {chosen.price.toLocaleString("fr-FR")} FCFA en ligne
+                        </Button>
+                        <p className="text-xs text-muted-foreground text-center">
+                          Airtel Money ou Moov Money, sur la page sécurisée E-Billing. Votre accès s&apos;ouvre dès que le paiement est confirmé.
+                        </p>
+                      </div>
+                    )}
                     {sub.onlinePayment && sub.payment && (
                       <p className="text-sm font-medium pt-2 border-t border-border">Ou payez par code marchand :</p>
                     )}

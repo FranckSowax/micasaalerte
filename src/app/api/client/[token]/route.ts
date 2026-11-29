@@ -5,7 +5,6 @@ import { CRITERIA_FIELD_MESSAGES, CriteriaSchema, criteriaToRow } from "@/lib/de
 import { DEFAULT_RADIUS_KM, locateAnnonce, locatePlace } from "@/lib/geo";
 import { applyLearning } from "@/lib/learning";
 import { demandPreferences, matchDemand } from "@/lib/matching";
-import { gabonNumbers } from "@/lib/mobile-money";
 import { MAX_PER_ANNONCE } from "@/lib/photos";
 import { activeReports, isReport, mainReason, shouldAutoWithdraw, withdrawalOf, withWithdrawal, type FeedbackRow } from "@/lib/reports";
 import { doubtLabels } from "@/lib/review";
@@ -164,8 +163,6 @@ export async function GET(request: Request, props: { params: Promise<{ token: st
         pendingPayment: !!pending?.length,
         // Paiement Mobile Money en ligne (portail) ; MOBILE_MONEY_ONLINE=off le masque sans redéploiement de code.
         onlinePayment: process.env.MOBILE_MONEY_ONLINE !== "off",
-        // Numéro proposé pour le paiement (celui de l'abonné s'il est gabonais) : il peut le changer.
-        payPhone: gabonNumbers(demand.client_phone as string)?.local ?? "",
       },
       criteria: {
         typeOffre: demand.filter_type_offre || [],
