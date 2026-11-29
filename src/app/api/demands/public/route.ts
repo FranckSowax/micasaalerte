@@ -5,7 +5,8 @@ import { BUDGET_ISSUE, budgetIsCoherent, CRITERIA_FIELD_MESSAGES, criteriaShape,
 import { clientLink, generateAccessToken } from "@/lib/client-access";
 import { checkCode, normalizePhone, OTP_COOKIE, OTP_MAX_ATTEMPTS, OTP_TTL_MS, readChallenge } from "@/lib/login-otp";
 import { otpSecret } from "@/lib/login-otp-server";
-import { pickForDemand, recordSelection } from "@/lib/selection";
+import { pickForDemand } from "@/lib/selection";
+import { newDemandAccess, planOffer, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import { formatClientLinkMessage, isWahaConfigured, sendWhatsAppMessage, clientLinkImage } from "@/lib/whatsapp";
 import type { ClientDemand } from "@/types/database";
 import { cookies } from "next/headers";
@@ -152,6 +153,8 @@ export async function POST(request: Request) {
     ...filters,
     source: "form",
     last_message_at: now,
+    // Pas d'essai gratuit : l'accès s'ouvre au premier paiement (promo 48 h pour 1 000 FCFA).
+    ...newDemandAccess(),
   };
   const save = (row: Record<string, unknown>) =>
     supabase.from("client_demands").upsert(row, { onConflict: "user_id,client_phone" }).select("id").single();
@@ -189,10 +192,12 @@ export async function POST(request: Request) {
   );
   if (convError) console.error("Chatbot conversation upsert failed:", convError.message);
 
-  // Première sélection tout de suite, annoncée par un message WhatsApp avec le lien de l'espace,
-  // quelle que soit l'heure : l'abonné vient de s'inscrire, la plage silencieuse ne s'applique pas.
+  // Message WhatsApp tout de suite, avec le lien de l'espace et le nombre d'annonces qui
+  // correspondent déjà, quelle que soit l'heure : l'abonné vient de s'inscrire.
+  // Sans essai gratuit, ces annonces ne lui sont pas encore livrées : elles le seront à la
+  // validation de son premier paiement (voir /api/demands/[id]/subscription).
   // WHY: jamais bloquant — si la sélection ou l'envoi échoue, l'inscription reste acquise et le
-  // passage horaire prendra le relais.
+  // passage horaire enverra le message « activez votre accès ».
   let firstSelection = 0;
   if (linkToken) {
     try {
@@ -203,12 +208,20 @@ export async function POST(request: Request) {
         const sent = isWahaConfigured()
           ? await sendWhatsAppMessage(
               demand.client_phone,
-              formatClientLinkMessage({ name: demand.client_name, count: picked.length, link: clientLink(linkToken), welcome: true }),
+              formatClientLinkMessage({
+                name: demand.client_name,
+                count: picked.length,
+                link: clientLink(linkToken),
+                welcome: true,
+                activate: SUBSCRIPTION_PLANS.map(planOffer),
+              }),
               { image: await clientLinkImage() }
             )
           : { success: false as const, messageId: undefined };
         if (!sent.success) console.error("Signup WhatsApp message failed");
-        firstSelection = await recordSelection(supabase, demand, picked, sent.success && sent.messageId ? sent.messageId : "signup");
+        // Invitation à payer déjà envoyée : le cron ne renvoie pas « activez votre accès » dans l'heure.
+        else await supabase.from("client_demands").update({ expiry_notified_at: new Date().toISOString() }).eq("id", demand.id);
+        firstSelection = picked.length;
       }
     } catch (err) {
       console.error("First selection failed:", err instanceof Error ? err.message : err);

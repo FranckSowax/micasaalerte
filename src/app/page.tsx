@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { Reveal } from "@/components/reveal";
-import { SUBSCRIPTION_PLANS, TRIAL_HOURS } from "@/lib/subscription";
+import { SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -75,7 +75,7 @@ export default function LandingPage() {
           <div className="flex items-center justify-center gap-4">
             <Link href="/signup">
               <Button size="lg" className="text-lg px-8">
-                Commencer gratuitement
+                Créer mon alerte
                 <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             </Link>
@@ -158,18 +158,7 @@ export default function LandingPage() {
           <p className="text-center text-muted-foreground mb-12">
             Sans engagement : vous payez seulement la durée choisie, par Airtel Money.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <Card className="border-border">
-              <CardContent className="p-6 flex flex-col h-full">
-                <h3 className="text-lg font-bold mb-1">Essai gratuit</h3>
-                <p className="text-3xl font-bold">0 FCFA</p>
-                <p className="text-sm text-muted-foreground mb-4">pendant {TRIAL_HOURS} heures</p>
-                <p className="text-sm text-muted-foreground mb-6 flex-1">Aucun paiement à l&apos;inscription : recevez vos premières annonces tout de suite.</p>
-                <Link href="/signup">
-                  <Button variant="outline" className="w-full">Essayer</Button>
-                </Link>
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
             {SUBSCRIPTION_PLANS.map((plan) => {
               const highlighted = plan.id === "week";
               const perDay = Math.round(plan.price / plan.days);

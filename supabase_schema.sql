@@ -700,3 +700,9 @@ CREATE TABLE IF NOT EXISTS public.fb_group_posts_checks (
 CREATE INDEX IF NOT EXISTS fb_group_posts_checks_annonce ON public.fb_group_posts_checks (annonce_id);
 CREATE INDEX IF NOT EXISTS fb_group_posts_checks_group_checked ON public.fb_group_posts_checks (group_id, checked_at DESC);
 ALTER TABLE public.fb_group_posts_checks ENABLE ROW LEVEL SECURITY;
+
+-- Fin de l'essai gratuit (29/11/2026) : un nouvel inscrit n'a plus 24 h offertes, son accès
+-- s'ouvre au premier paiement (promo : formule 1 jour = 48 h pour 1 000 FCFA).
+-- L'application fixe déjà trial_ends_at à l'inscription ; ce défaut couvre les autres insertions.
+-- Les essais déjà commencés ne sont pas modifiés.
+ALTER TABLE client_demands ALTER COLUMN trial_ends_at SET DEFAULT now();

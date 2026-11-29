@@ -11,7 +11,7 @@ import { doubtLabels } from "@/lib/review";
 import { loadLearnedProfile, pickForDemand, recordSelection } from "@/lib/selection";
 import type { Annonce, ClientDemand } from "@/types/database";
 import { currentOrderReference, paymentMerchant } from "@/lib/payment-reference";
-import { subscriptionState, SUBSCRIPTION_DAYS, SUBSCRIPTION_PLANS, SUBSCRIPTION_PRICE_FCFA, TRIAL_HOURS } from "@/lib/subscription";
+import { subscriptionState, SUBSCRIPTION_DAYS, SUBSCRIPTION_PLANS, SUBSCRIPTION_PRICE_FCFA, neverActivated } from "@/lib/subscription";
 import type { createServiceClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -156,7 +156,8 @@ export async function GET(request: Request, props: { params: Promise<{ token: st
         price: SUBSCRIPTION_PRICE_FCFA,
         days: SUBSCRIPTION_DAYS,
         plans: SUBSCRIPTION_PLANS,
-        trialHours: TRIAL_HOURS,
+        // Inscrit qui n'a encore jamais payé (pas d'essai gratuit) : « activez votre accès ».
+        neverActive: state.status === "expired" && neverActivated(demand as Parameters<typeof neverActivated>[0]),
         // Paiement Airtel Money : code marchand et référence de commande propre à ce paiement.
         payment: orderRef ? { reference: orderRef, ...paymentMerchant() } : null,
         pendingPayment: !!pending?.length,

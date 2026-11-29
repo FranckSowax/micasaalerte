@@ -187,7 +187,8 @@ interface Subscription {
   price: number;
   days: number;
   plans?: { id: string; label: string; price: number; days: number; note?: string }[];
-  trialHours: number;
+  /** Inscrit qui n'a encore jamais payé : accès à activer (pas d'essai gratuit). */
+  neverActive?: boolean;
   payment?: { reference: string; operator: string; ussd: string; code: string; name: string; contact: string } | null;
   pendingPayment: boolean;
 }
@@ -765,7 +766,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
               <CardContent className="p-[18px] space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge className={`rounded-full ${stopped ? "bg-[#2D2420] text-[#FAF8F5] border-transparent" : sub.status === "expired" ? "bg-red-600 text-white" : sub.status === "trial" ? "bg-[#F6EBDA] text-[#995C00] border-transparent" : ""}`}>
-                    {stopped ? "Envois arrêtés" : sub.unlimited ? "Accès illimité" : sub.status === "trial" ? "Essai gratuit" : sub.status === "active" ? "Abonnement actif" : "Accès terminé"}
+                    {stopped ? "Envois arrêtés" : sub.unlimited ? "Accès illimité" : sub.status === "trial" ? "Essai gratuit" : sub.status === "active" ? "Abonnement actif" : sub.neverActive ? "Accès à activer" : "Accès terminé"}
                   </Badge>
                   {stopped ? (
                     <p className="text-sm">Vous ne recevez plus de nouvelles annonces ni de messages WhatsApp. Pour les relancer, contactez Mi Casa.</p>
@@ -773,7 +774,9 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                   <p className="text-sm">
                     {sub.status === "trial" && until && `Jusqu'au ${until}. Ensuite : ${price}.`}
                     {sub.status === "active" && (sub.unlimited ? "Vous recevez les annonces, sans limite de durée." : until ? `Vous recevez les annonces jusqu'au ${until}.` : "Vous recevez les annonces.")}
-                    {sub.status === "expired" && `Vous ne recevez plus de nouvelles annonces. Renouvelez : ${price}.`}
+                    {sub.status === "expired" && (sub.neverActive
+                      ? `Activez votre accès pour recevoir les annonces : ${plans[0].price.toLocaleString("fr-FR")} FCFA pour ${plans[0].days * 24} h.`
+                      : `Vous ne recevez plus de nouvelles annonces. Renouvelez : ${price}.`)}
                   </p>
                   )}
                 </div>
@@ -793,7 +796,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                 <div className="flex flex-wrap gap-2">
                   {!sub.unlimited && (
                     <Button size="sm" className="rounded-full" variant={sub.status === "expired" ? "default" : "outline"} onClick={() => { setNotice(null); setPanel(panel === "payment" ? "none" : "payment"); }}>
-                      <Wallet className="h-4 w-4 mr-1" /> {sub.status === "active" ? "Prolonger" : "S'abonner"}
+                      <Wallet className="h-4 w-4 mr-1" /> {sub.status === "active" ? "Prolonger" : sub.neverActive ? "Activer mon accès" : "S'abonner"}
                     </Button>
                   )}
                   <Button size="sm" className="rounded-full" variant={panel === "criteria" ? "default" : "outline"} aria-expanded={panel === "criteria"} onClick={openCriteria}>

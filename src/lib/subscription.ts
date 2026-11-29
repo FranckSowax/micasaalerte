@@ -1,4 +1,6 @@
-// Abonnement d'un client : essai gratuit de 24 h, puis une formule 1 jour, 7 jours ou 30 jours.
+// Abonnement d'un client : une formule 1 jour, 7 jours ou 30 jours, payée avant de recevoir les annonces.
+// Plus d'essai gratuit depuis le 29/11/2026 : la promo de la formule 1 jour (48 h pour 1 000 FCFA)
+// le remplace. Les essais déjà commencés vont à leur terme (statut « trial »).
 // Règles pures (sans base ni réseau) pour être testées et partagées entre le cron,
 // l'espace client et l'écran d'administration.
 
@@ -32,7 +34,20 @@ export const DEFAULT_PLAN = SUBSCRIPTION_PLANS[0];
 /** Formule d'entrée, pour les textes « à partir de ». */
 export const SUBSCRIPTION_PRICE_FCFA = DEFAULT_PLAN.price;
 export const SUBSCRIPTION_DAYS = DEFAULT_PLAN.days;
-export const TRIAL_HOURS = 24;
+
+/**
+ * Champs d'accès d'une nouvelle demande : aucun essai, l'accès s'ouvre au premier paiement.
+ * WHY: la colonne trial_ends_at vaut par défaut « maintenant + 24 h » dans les bases non migrées ;
+ * on la fixe explicitement à la création pour ne pas dépendre du script SQL.
+ *
+ * @example supabase.from("client_demands").insert({ ...fields, ...newDemandAccess() })
+ */
+export function newDemandAccess(now: Date = new Date(), options: { notified?: boolean } = {}): Record<string, string> {
+  const iso = now.toISOString();
+  // notified : un message invitant à payer vient d'être envoyé (ou l'agent s'en charge), le cron
+  // n'envoie donc pas le message « accès terminé » juste après l'inscription.
+  return options.notified ? { trial_ends_at: iso, expiry_notified_at: iso } : { trial_ends_at: iso };
+}
 
 /** Formule correspondant à un identifiant ; la formule 1 jour par défaut. */
 export function findPlan(id: string | null | undefined): SubscriptionPlan {
@@ -64,6 +79,8 @@ export interface SubscriptionFields {
   expiry_notified_at?: string | null;
   /** Numéro WhatsApp de l'abonné : sert à reconnaître les accès illimités (UNLIMITED_PHONES). */
   client_phone?: string | null;
+  /** Date d'inscription : distingue un inscrit sans essai d'un essai terminé. */
+  created_at?: string | null;
 }
 
 export interface SubscriptionState {
@@ -114,6 +131,23 @@ export function subscriptionState(demand: SubscriptionFields, now: Date = new Da
 
   const last = Math.max(paid ?? 0, trial ?? 0);
   return { status: "expired", endsAt: last > 0 ? new Date(last).toISOString() : null };
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Inscrit qui n'a jamais eu d'accès : ni paiement, ni essai (inscription sans gratuité).
+ * Sert aux textes « activez votre accès » au lieu de « votre accès est terminé ».
+ *
+ * @example neverActivated({ created_at: "2026-11-29T10:00:00Z", trial_ends_at: "2026-11-29T10:00:00Z", paid_until: null }) // true
+ */
+export function neverActivated(demand: SubscriptionFields): boolean {
+  if (demand.paid_until) return false;
+  const trial = toMs(demand.trial_ends_at);
+  if (trial === null) return demand.trial_ends_at === null;
+  const created = toMs(demand.created_at);
+  // Essai de moins d'une heure : inscription sans gratuité (fin d'essai fixée à l'inscription).
+  return created !== null && trial - created < HOUR_MS;
 }
 
 /**

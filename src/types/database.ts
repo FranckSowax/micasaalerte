@@ -384,7 +384,7 @@ export interface ClientDemand {
   /** Plage silencieuse, en heures locales (Africa/Libreville). */
   quiet_start?: number | null;
   quiet_end?: number | null;
-  /** Abonnement : fin de l'essai gratuit de 24 h et fin de la période payée (migration). */
+  /** Abonnement : fin de l'essai (inscriptions d'avant le 29/11/2026, sinon la date d'inscription) et fin de la période payée. */
   trial_ends_at?: string | null;
   paid_until?: string | null;
   expiry_notified_at?: string | null;

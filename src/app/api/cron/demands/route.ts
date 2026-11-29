@@ -3,7 +3,7 @@ import { fetchAllowedAgentIds } from "@/lib/agent-access";
 import { isExpired } from "@/lib/annonce-lifetime";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
 import { formatAccessEndedMessage, formatClientLinkMessage, sendWhatsAppMessage, isWahaConfigured, clientLinkImage } from "@/lib/whatsapp";
-import { needsExpiryNotice, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
+import { needsExpiryNotice, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import {
   DEFAULT_MAX_ALERTS_PER_DAY,
   isQuietHour,
@@ -22,7 +22,7 @@ import { NextResponse } from "next/server";
 import type { Annonce, ClientDemand } from "@/types/database";
 
 // Alertes aux abonnés, à lancer toutes les heures.
-// Pour chaque abonné dont l'accès est en cours (essai de 24 h ou période payée) : on cherche
+// Pour chaque abonné dont l'accès est en cours (période payée, ou essai commencé avant le 29/11/2026) : on cherche
 // les annonces récentes qui correspondent à ses critères et qu'il n'a pas encore reçues, on
 // les ajoute à son espace personnel, puis on lui envoie UN message WhatsApp contenant son
 // lien. Pas de message s'il n'y a rien de nouveau. Un abonné dont l'accès est terminé ne
@@ -240,6 +240,7 @@ async function handleCron(request: Request) {
           formatAccessEndedMessage({
             name: demand.client_name,
             trial: !demand.paid_until,
+            neverActive: neverActivated(demand),
             link: clientLink(token),
             offers: SUBSCRIPTION_PLANS.map(planOffer),
           })

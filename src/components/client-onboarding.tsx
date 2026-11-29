@@ -106,7 +106,7 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
         <Line chip={<Chip icon={<SlidersHorizontal className={icon} />}>Modifier mes critères</Chip>}>
           Budget, quartiers ou rayon, type de bien : votre liste se met à jour tout de suite.
         </Line>
-        <Line chip={<Chip tone="trial">Essai gratuit</Chip>}>24 h offertes : le compteur indique le temps restant.</Line>
+        <Line chip={<Chip tone="trial">Promo</Chip>}>La formule 1 jour donne 48 h pour 1 000 FCFA : le compteur indique le temps restant.</Line>
         <Line chip={<Chip icon={<Wallet className={icon} />}>S&apos;abonner</Chip>}>
           1, 7 ou 30 jours par Airtel Money, avec la référence affichée. Paiement validé : confirmation sur WhatsApp.
         </Line>

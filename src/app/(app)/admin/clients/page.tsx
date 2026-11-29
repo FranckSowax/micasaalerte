@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
 import type { ClientDemand } from "@/types/database";
-import { findPlan, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
+import { findPlan, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 
 interface PendingPayment {
   id: string;
@@ -266,7 +266,7 @@ export default function ClientsPage() {
                       <Badge variant={d.is_active ? "default" : "secondary"}>{d.is_active ? "Actif" : "Inactif"}</Badge>
                       <Badge className={sourceLabels[d.source]?.color || ""}>{sourceLabels[d.source]?.label || d.source}</Badge>
                       <Badge className={sub.status === "expired" ? "bg-red-500/20 text-red-400" : sub.status === "trial" ? "bg-amber-500/20 text-amber-400" : "bg-green-500/20 text-green-400"}>
-                        {sub.status === "trial" ? "Essai" : sub.status === "active" ? "Abonné" : "Expiré"}
+                        {sub.status === "trial" ? "Essai" : sub.status === "active" ? "Abonné" : neverActivated(d) ? "À activer" : "Expiré"}
                         {sub.endsAt ? ` · ${sub.status === "expired" ? "depuis le" : "jusqu'au"} ${formatDate(sub.endsAt)}` : ""}
                       </Badge>
                     </div>

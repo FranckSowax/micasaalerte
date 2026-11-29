@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClientLinkMessage, formatPaymentDeclaredMessage, formatSubscriptionActivatedMessage } from "./whatsapp";
+import { formatAccessEndedMessage, formatClientLinkMessage, formatPaymentDeclaredMessage, formatSubscriptionActivatedMessage } from "./whatsapp";
 
 describe("messages de paiement", () => {
   it("prévient l'agent avec le montant, la durée et la référence à retrouver", () => {
@@ -50,5 +50,27 @@ describe("message WhatsApp avec le lien de l'espace", () => {
   it("garde les messages de renvoi et de nouveau lien", () => {
     expect(formatClientLinkMessage({ link, resend: true })).toContain("Voici le lien de votre espace personnel.");
     expect(formatClientLinkMessage({ link, renewed: true })).toContain("L'ancien ne fonctionne plus.");
+  });
+});
+
+describe("inscription sans essai gratuit", () => {
+  const link = "https://exemple.test/c/abc";
+  const offers = ["1 jour : 1 000 FCFA (promo de lancement : 48 h)", "7 jours : 5 000 FCFA"];
+
+  it("annonce les annonces déjà trouvées et invite à activer l'accès", () => {
+    const text = formatClientLinkMessage({ name: "Awa", count: 4, link, welcome: true, activate: offers });
+    expect(text).toContain("Votre alerte est créée.");
+    expect(text).toContain("4 annonces correspondent déjà à votre recherche.");
+    expect(text).toContain("Pour les recevoir, activez votre accès :");
+    expect(text).toContain("• 1 jour : 1 000 FCFA (promo de lancement : 48 h)");
+    expect(text).toContain(link);
+    expect(text).not.toContain("Votre alerte est active.");
+  });
+
+  it("ne parle pas d'essai terminé à un inscrit qui n'a jamais payé", () => {
+    const text = formatAccessEndedMessage({ name: "Awa", trial: true, neverActive: true, link, offers });
+    expect(text).toContain("votre accès n'est pas encore activé");
+    expect(text).toContain("Activez-le depuis votre espace :");
+    expect(text).not.toContain("essai");
   });
 });

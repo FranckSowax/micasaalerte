@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extendPaidUntil, findPlan, needsExpiryNotice, planOffer, subscriptionState, SUBSCRIPTION_PLANS, unlimitedPhones } from "./subscription";
+import { extendPaidUntil, findPlan, needsExpiryNotice, neverActivated, newDemandAccess, planOffer, subscriptionState, SUBSCRIPTION_PLANS, unlimitedPhones } from "./subscription";
 
 const NOW = new Date("2026-11-15T12:00:00Z");
 const hours = (h: number) => new Date(NOW.getTime() + h * 3_600_000).toISOString();
@@ -100,5 +100,29 @@ describe("accès illimités (UNLIMITED_PHONES)", () => {
     expect(subscriptionState({ ...expired, client_phone: "24107000001" }, NOW, list)).toEqual({ status: "active", endsAt: null, unlimited: true });
     expect(subscriptionState({ ...expired, client_phone: "+33600000002" }, NOW, list).unlimited).toBe(true);
     expect(subscriptionState({ ...expired, client_phone: "24177000000" }, NOW, list).status).toBe("expired");
+  });
+});
+
+describe("inscription sans essai gratuit", () => {
+  it("crée une demande déjà sans accès, à activer par un paiement", () => {
+    const fields = newDemandAccess(NOW);
+    expect(fields).toEqual({ trial_ends_at: NOW.toISOString() });
+    expect(subscriptionState({ ...fields, paid_until: null }, NOW).status).toBe("expired");
+    expect(newDemandAccess(NOW, { notified: true })).toEqual({ trial_ends_at: NOW.toISOString(), expiry_notified_at: NOW.toISOString() });
+  });
+
+  it("garde la promo : 1 000 FCFA donnent 48 h", () => {
+    expect(findPlan("day")).toMatchObject({ price: 1000, days: 2 });
+    expect(extendPaidUntil({ ...newDemandAccess(NOW), paid_until: null }, NOW, findPlan("day").days)).toBe(hours(48));
+  });
+
+  it("reconnaît un inscrit qui n'a jamais eu d'accès", () => {
+    expect(neverActivated({ created_at: NOW.toISOString(), ...newDemandAccess(NOW), paid_until: null })).toBe(true);
+    expect(neverActivated({ trial_ends_at: null, paid_until: null })).toBe(true);
+  });
+
+  it("distingue un ancien essai terminé et un client qui a déjà payé", () => {
+    expect(neverActivated({ created_at: hours(-30), trial_ends_at: hours(-6), paid_until: null })).toBe(false);
+    expect(neverActivated({ created_at: NOW.toISOString(), trial_ends_at: NOW.toISOString(), paid_until: hours(-1) })).toBe(false);
   });
 });

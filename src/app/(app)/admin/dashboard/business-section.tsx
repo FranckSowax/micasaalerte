@@ -66,7 +66,7 @@ export async function BusinessSection({ userId, period }: { userId: string; peri
   const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
   const headline = [
-    { title: "Inscriptions gratuites", value: k.current.signups.toLocaleString("fr-FR"), prev: k.previous.signups, cur: k.current.signups, icon: UserPlus, color: "text-sky-400" },
+    { title: "Inscriptions", value: k.current.signups.toLocaleString("fr-FR"), prev: k.previous.signups, cur: k.current.signups, icon: UserPlus, color: "text-sky-400" },
     { title: "Nouveaux abonnés payants", value: k.current.newSubscribers.toLocaleString("fr-FR"), prev: k.previous.newSubscribers, cur: k.current.newSubscribers, icon: UserCheck, color: "text-green-400" },
     { title: "Chiffre d'affaires", value: fcfa(k.current.revenue), prev: k.previous.revenue, cur: k.current.revenue, icon: BadgeDollarSign, color: "text-amber-400" },
     { title: "Paiements validés", value: k.current.payments.toLocaleString("fr-FR"), prev: k.previous.payments, cur: k.current.payments, icon: ShoppingBag, color: "text-purple-400" },
@@ -74,7 +74,7 @@ export async function BusinessSection({ userId, period }: { userId: string; peri
 
   const secondary = [
     { title: "Abonnés actifs (payants)", value: k.status.active, hint: `${k.status.trial} en essai · ${k.status.expired} expirés`, icon: Users },
-    { title: "Taux de conversion", value: pct(k.conversionRate), hint: "inscrits ayant payé, essai terminé", icon: Target },
+    { title: "Taux de conversion", value: pct(k.conversionRate), hint: "inscrits ayant payé au moins une fois", icon: Target },
     { title: "Taux de réabonnement", value: pct(k.renewalRate), hint: "payants ayant payé 2 fois ou plus", icon: Repeat },
     { title: "Panier moyen", value: k.averageBasket === null ? "—" : fcfa(k.averageBasket), hint: "par paiement validé", icon: ShoppingBag },
   ];
@@ -154,7 +154,7 @@ export async function BusinessSection({ userId, period }: { userId: string; peri
               </div>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground mb-1">Inscriptions gratuites</p>
+              <p className="text-xs text-muted-foreground mb-1">Inscriptions</p>
               <div className="flex h-16 items-end gap-px" role="img" aria-label={`Inscriptions par jour sur ${period} jours`}>
                 {k.daily.map((d) => (
                   <div key={d.day} className="flex h-full flex-1 flex-col justify-end" title={`${dayLabel(d.day)} : ${d.signups} inscription(s)`}>

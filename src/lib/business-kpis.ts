@@ -1,7 +1,7 @@
 import { ALERT_TIMEZONE } from "./matching";
 import { subscriptionState, unlimitedPhones } from "./subscription";
 
-// Indicateurs commerciaux du tableau de bord : inscriptions gratuites, nouveaux abonnés payants,
+// Indicateurs commerciaux du tableau de bord : inscriptions, nouveaux abonnés payants,
 // chiffre d'affaires, conversion, réabonnement. Calcul pur (sans base) pour être testé.
 // WHY: les accès illimités (démonstration, équipe) sont exclus partout, sinon ils gonflent
 // les « actifs » sans jamais rien payer.
@@ -25,7 +25,7 @@ export interface PaymentRow {
 }
 
 export interface PeriodKpis {
-  /** Inscriptions (essais gratuits démarrés) sur la période. */
+  /** Inscriptions sur la période (avec ou sans paiement). */
   signups: number;
   /** Abonnés dont le premier paiement validé tombe dans la période. */
   newSubscribers: number;

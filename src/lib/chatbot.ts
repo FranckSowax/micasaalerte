@@ -1,4 +1,5 @@
 import { createServiceClient } from "@/lib/supabase/server";
+import { DEFAULT_PLAN, newDemandAccess, planOffer, subscriptionState } from "@/lib/subscription";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { interpretClientMessage, isAIConfigured } from "@/lib/ai";
 import { matchDemand } from "@/lib/matching";
@@ -219,10 +220,12 @@ export async function handleIncomingMessage(
           exigences: (newCtx.exigences as string) || null,
           source: "chatbot",
           last_message_at: new Date().toISOString(),
+          // Pas d'essai gratuit : le passage horaire envoie le lien de l'espace pour activer l'accès.
+          ...newDemandAccess(),
         }, { onConflict: "user_id,client_phone" });
 
         nextState = "active";
-        reply = "Parfait ! ✅ Votre recherche est enregistrée.\n\nVous recevrez les nouvelles annonces correspondantes automatiquement.\n\nVous pouvez aussi me dire :\n• _\"Montre-moi des annonces\"_\n• _\"Je cherche plutôt à Nzeng-Ayong\"_\n• _\"Change mon budget à 200000\"_\n• _\"Mes critères\"_ pour voir votre recherche";
+        reply = `Parfait ! ✅ Votre recherche est enregistrée.\n\nPour recevoir les annonces, activez votre accès : ${planOffer(DEFAULT_PLAN)}. Vous allez recevoir le lien de votre espace pour payer.\n\nVous pouvez aussi me dire :\n• _\"Montre-moi des annonces\"_\n• _\"Je cherche plutôt à Nzeng-Ayong\"_\n• _\"Change mon budget à 200000\"_\n• _\"Mes critères\"_ pour voir votre recherche`;
       } else if (text.toLowerCase().startsWith("non") || text === "n") {
         nextState = "onboarding_type_offre";
         reply = "OK, recommençons !\n\n" + ONBOARDING_MESSAGES.onboarding_type_offre;
@@ -313,6 +316,15 @@ async function handleActiveConversation(
 
     switch (intent.type) {
       case "search_more": {
+        // SECURITY: sans accès en cours (pas d'essai gratuit), le chatbot ne livre pas d'annonces :
+        // il invite à activer l'accès, comme l'espace client.
+        if (!demand || subscriptionState(demand).status === "expired") {
+          await sendWhatsAppMessage(
+            replyTo,
+            `Pour recevoir les annonces, activez votre accès : ${planOffer(DEFAULT_PLAN)}. Le lien de votre espace vous permet de payer par Airtel Money.`
+          );
+          return;
+        }
         // Find matching annonces not yet sent
         const { data: annonces } = await supabase
           .from("annonces")

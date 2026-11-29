@@ -36,7 +36,16 @@ export function formatDigestMessage(annonces: Annonce[]): string {
  *
  * @example formatClientLinkMessage({ name: "Awa", count: 3, link })
  */
-export function formatClientLinkMessage(params: { name?: string | null; count?: number; link: string; renewed?: boolean; resend?: boolean; welcome?: boolean }): string {
+export function formatClientLinkMessage(params: {
+  name?: string | null;
+  count?: number;
+  link: string;
+  renewed?: boolean;
+  resend?: boolean;
+  welcome?: boolean;
+  /** Inscription sans gratuité : formules à payer pour recevoir les annonces. */
+  activate?: string[];
+}): string {
   const hello = params.name ? `Bonjour ${params.name},` : "Bonjour,";
   const lines = ["*Mi Casa Gabon*", "", hello];
   const n = params.count || 0;
@@ -44,6 +53,19 @@ export function formatClientLinkMessage(params: { name?: string | null; count?: 
     lines.push("Voici votre nouveau lien personnel. L'ancien ne fonctionne plus.");
   } else if (params.resend) {
     lines.push("Voici le lien de votre espace personnel.");
+  } else if (params.welcome && params.activate?.length) {
+    // Inscription sans gratuité : on annonce ce qui correspond déjà, l'accès s'ouvre au paiement.
+    lines.push("Votre alerte est créée.");
+    lines.push(
+      n > 1
+        ? `${n} annonces correspondent déjà à votre recherche.`
+        : n === 1
+          ? "Une annonce correspond déjà à votre recherche."
+          : "Aucune annonce ne correspond pour l'instant."
+    );
+    lines.push("", "Pour les recevoir, activez votre accès :", ...params.activate.map((offer) => `• ${offer}`));
+    lines.push("", "Activez-le depuis votre espace :", params.link, "", "Ce lien est personnel : il ne fonctionne que sur votre appareil.");
+    return lines.join("\n");
   } else if (params.welcome) {
     // Message d'inscription : il part tout de suite, avec la première sélection s'il y en a une.
     lines.push("Votre alerte est active.");
@@ -67,17 +89,21 @@ export function formatClientLinkMessage(params: { name?: string | null; count?: 
  *
  * @example formatAccessEndedMessage({ name: "Awa", trial: true, link, offers: ["1 jour : 1 000 FCFA"] })
  */
-export function formatAccessEndedMessage(params: { name?: string | null; trial: boolean; link: string; offers: string[] }): string {
+export function formatAccessEndedMessage(params: { name?: string | null; trial: boolean; link: string; offers: string[]; neverActive?: boolean }): string {
   const hello = params.name ? `Bonjour ${params.name},` : "Bonjour,";
   return [
     "*Mi Casa Gabon*",
     "",
     hello,
-    params.trial ? "Votre essai gratuit de 24 h est terminé." : "Votre abonnement est terminé.",
-    "Pour continuer à recevoir les annonces :",
+    params.neverActive
+      ? "Votre alerte est créée, mais votre accès n'est pas encore activé."
+      : params.trial
+        ? "Votre essai gratuit est terminé."
+        : "Votre abonnement est terminé.",
+    params.neverActive ? "Pour recevoir les annonces :" : "Pour continuer à recevoir les annonces :",
     ...params.offers.map((offer) => `• ${offer}`),
     "",
-    "Renouvelez depuis votre espace :",
+    params.neverActive ? "Activez-le depuis votre espace :" : "Renouvelez depuis votre espace :",
     params.link,
   ].join("\n");
 }

@@ -1,3 +1,4 @@
+import { newDemandAccess } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -29,7 +30,9 @@ export async function POST(request: Request) {
 
   const { data, error } = await supabase
     .from("client_demands")
-    .insert({ ...fields, user_id: user.id, source: "admin" })
+    // Pas d'essai : l'agent active la formule depuis l'écran Clients. Pas de message automatique
+    // « activez votre accès » non plus : c'est l'agent qui a ajouté ce client.
+    .insert({ ...fields, user_id: user.id, source: "admin", ...newDemandAccess(new Date(), { notified: true }) })
     .select()
     .single();
 

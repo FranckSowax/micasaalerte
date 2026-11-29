@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Nunito_Sans } from "next/font/google";
 import { ArrowLeft, CheckCircle2, Loader2, MessageCircle } from "lucide-react";
 import { criteriaError, CriteriaFields, criteriaPayload, criteriaSummary, EMPTY_CRITERIA, type CriteriaValue } from "@/components/criteria-form";
-import { planOffer, SUBSCRIPTION_PLANS, TRIAL_HOURS } from "@/lib/subscription";
+import { DEFAULT_PLAN, planOffer, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 
 // Inscription d'un nouvel abonné : trois étapes courtes (recherche, budget et lieu, alerte WhatsApp),
 // puis le code reçu sur WhatsApp qui prouve que le numéro est le sien.
@@ -202,9 +202,9 @@ export function SubscriberSignup({ userId }: { userId: string }) {
           <h1 className="text-2xl font-extrabold">Votre alerte est créée</h1>
           <p className="text-base text-muted-foreground">
             {firstSelection > 0
-              ? `${firstSelection} annonce${firstSelection > 1 ? "s correspondent" : " correspond"} déjà à votre recherche : le lien vient de partir sur WhatsApp au ${phone}.`
-              : `Aucune annonce ne correspond pour l'instant. Dès la première, vous recevrez un message WhatsApp au ${phone}.`}{" "}
-            Votre essai gratuit de {TRIAL_HOURS} h commence maintenant.
+              ? `${firstSelection} annonce${firstSelection > 1 ? "s correspondent" : " correspond"} déjà à votre recherche. Le lien de votre espace vient de partir sur WhatsApp au ${phone}.`
+              : `Aucune annonce ne correspond pour l'instant. Le lien de votre espace vient de partir sur WhatsApp au ${phone}.`}{" "}
+            Activez votre accès pour recevoir les annonces : {planOffer(DEFAULT_PLAN)}.
           </p>
         </div>
         {recap}
@@ -260,14 +260,14 @@ export function SubscriberSignup({ userId }: { userId: string }) {
           <p className="text-base text-muted-foreground">
             Recevez sur WhatsApp les nouvelles annonces Facebook et TikTok qui correspondent à vos critères.
           </p>
-          <p className="text-base font-bold">{TRIAL_HOURS} h d&apos;essai gratuit — aucun paiement demandé aujourd&apos;hui</p>
+          <p className="text-base font-bold">Promo : 48 h d&apos;annonces pour 1 000 FCFA, sans engagement</p>
           <details className="text-left rounded-xl border border-border bg-card px-4">
             <summary className="min-h-[48px] flex items-center cursor-pointer text-base font-semibold text-primary">Voir les tarifs</summary>
             <ul className="pb-3 space-y-1 text-base">
               {offers.map((offer) => <li key={offer}>{offer}</li>)}
             </ul>
             <p className="pb-4 text-base text-muted-foreground">
-              Après l&apos;essai, rien n&apos;est prélevé automatiquement : si vous souhaitez continuer, vous choisissez une formule et payez par Mobile Money.
+              Rien n&apos;est prélevé automatiquement : vous choisissez une formule et payez par Mobile Money depuis votre espace, une fois votre alerte créée.
             </p>
           </details>
           <p className="text-base text-muted-foreground">
@@ -327,12 +327,12 @@ export function SubscriberSignup({ userId }: { userId: string }) {
           )}
           <button type="submit" className={PRIMARY} disabled={loading}>
             {loading && <Loader2 className="h-5 w-5 mr-2 animate-spin" aria-hidden="true" />}
-            {step === 3 ? "Créer mon alerte gratuite" : "Continuer"}
+            {step === 3 ? "Créer mon alerte" : "Continuer"}
           </button>
         </div>
         {step === 3 && (
           <p className="mx-auto max-w-xl mt-2 text-center text-sm text-muted-foreground">
-            {TRIAL_HOURS} h d&apos;essai gratuit · Modification à tout moment depuis votre espace
+            Paiement après la création de l&apos;alerte · Modification à tout moment depuis votre espace
           </p>
         )}
       </div>
