@@ -71,13 +71,13 @@ export default function CartePage() {
         devise: a.devise,
         typeOffre: a.type_offre,
         photo: a.raw_images?.[0] ?? null,
-        href: `/annonces/${a.id}`,
+        href: `/admin/annonces/${a.id}`,
         // Repère « nouveau » : collectée dans les dernières 24 heures.
         isNew: !!a.created_at && Date.now() - new Date(a.created_at).getTime() < 86_400_000,
       })),
       links:
         g.items.length > MAX_LINES
-          ? [{ label: `Voir les ${g.items.length} annonces du quartier`, href: `/annonces?quartier=${encodeURIComponent(g.lieu)}` }]
+          ? [{ label: `Voir les ${g.items.length} annonces du quartier`, href: `/admin/annonces?quartier=${encodeURIComponent(g.lieu)}` }]
           : [],
     }));
     const total = Object.values(groups).reduce((n, g) => n + g.items.length, 0);

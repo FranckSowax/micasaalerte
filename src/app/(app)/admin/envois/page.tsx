@@ -168,7 +168,7 @@ export default function EnvoisPage() {
                         </ol>
                         <p className="text-sm text-muted-foreground whitespace-pre-line line-clamp-5">{a.resume}</p>
                         <div className="flex flex-wrap gap-2">
-                          <Link href={`/annonces/${a.id}`} className="inline-flex items-center h-9 px-3 rounded-md border border-input text-sm hover:bg-accent">
+                          <Link href={`/admin/annonces/${a.id}`} className="inline-flex items-center h-9 px-3 rounded-md border border-input text-sm hover:bg-accent">
                             <Pencil className="h-4 w-4 mr-1" /> Ouvrir l&apos;annonce
                           </Link>
                           {a.postUrl && (

@@ -34,27 +34,11 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Doit couvrir toutes les pages du groupe (app) — à compléter à chaque nouvelle page.
-  const protectedRoutes = [
-    "/dashboard",
-    "/annonces",
-    "/carte",
-    "/archives",
-    "/groupes",
-    "/agents",
-    "/contributeurs",
-    "/tiktok",
-    "/clients",
-    "/paiements",
-    "/verifications",
-    "/envois",
-    "/avis",
-    "/whatsapp",
-    "/diffusion",
-    "/settings",
-  ];
+  // Toutes les pages d'administration sont sous /admin (groupe (app)/admin).
+  // Les anciennes adresses (/dashboard, /clients…) sont redirigées par next.config.mjs.
+  const protectedRoutes = ["/admin"];
   const { pathname } = request.nextUrl;
-  // Comparaison par segment : "/clients" ne doit pas protéger un futur "/clients-publics".
+  // Comparaison par segment : "/admin" ne doit pas protéger un futur "/administratif".
   const isProtected = protectedRoutes.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
@@ -83,7 +67,7 @@ export async function updateSession(request: NextRequest) {
   // /signup n'est pas concerné : c'est l'inscription des abonnés, ouverte à tous.
   if (request.nextUrl.pathname === "/login" && user) {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    url.pathname = "/admin/dashboard";
     return NextResponse.redirect(url);
   }
 

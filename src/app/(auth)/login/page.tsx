@@ -24,7 +24,7 @@ export default function LoginPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  const enter = (to = "/dashboard") => {
+  const enter = (to = "/admin/dashboard") => {
     // Espace client : chargement complet de la page, pour que l'appareil y soit lié.
     if (to.startsWith("/c/")) {
       window.location.assign(to);

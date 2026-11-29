@@ -144,7 +144,7 @@ export default function VerificationsPage() {
                       <Button size="sm" className="bg-red-600 hover:bg-red-700 text-white" disabled={busy === keyOf(item)} onClick={() => act(item, "dismiss")}>
                         <X className="h-4 w-4 mr-1" /> Écarter
                       </Button>
-                      <Link href={`/annonces/${item.annonceId}`} className="inline-flex items-center h-9 px-3 rounded-md border border-input text-sm hover:bg-accent">
+                      <Link href={`/admin/annonces/${item.annonceId}`} className="inline-flex items-center h-9 px-3 rounded-md border border-input text-sm hover:bg-accent">
                         <Pencil className="h-4 w-4 mr-1" /> Ouvrir l&apos;annonce
                       </Link>
                       {item.postUrl && (

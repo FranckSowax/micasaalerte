@@ -82,7 +82,7 @@ export async function POST(request: Request, props: { params: Promise<{ token: s
         const client = `${(demand.client_name as string | null) || "Un abonné"} (${demand.client_phone as string})`;
         await sendWhatsAppMessage(
           agentPhone,
-          formatPaymentDeclaredMessage({ client, amount: plan.price, days: plan.days, reference, link: `${publicBaseUrl()}/paiements` })
+          formatPaymentDeclaredMessage({ client, amount: plan.price, days: plan.days, reference, link: `${publicBaseUrl()}/admin/paiements` })
         );
       }
     } catch (err) {

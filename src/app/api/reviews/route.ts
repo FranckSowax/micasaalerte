@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { Annonce, ClientDemand } from "@/types/database";
 
-// Annonces « à vérifier » de l'agent connecté (écran /verifications).
+// Annonces « à vérifier » de l'agent connecté (écran /admin/verifications).
 // GET  : liste des couples client + annonce retenus par le cron faute d'un champ décisif.
 // POST : l'agent envoie l'annonce au client, ou l'écarte pour ce client.
 

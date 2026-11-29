@@ -71,7 +71,7 @@ export default function AnnoncesPage() {
   });
   const supabase = createClient();
 
-  // Arrivée depuis la carte : /annonces?quartier=Angondjé
+  // Arrivée depuis la carte : /admin/annonces?quartier=Angondjé
   useEffect(() => {
     const quartier = new URLSearchParams(window.location.search).get("quartier");
     if (quartier) setFilters((f) => ({ ...f, quartier }));
@@ -279,7 +279,7 @@ export default function AnnoncesPage() {
                     </td>
                     {/* Source + Type offre */}
                     <td className="p-3">
-                      <Link href={`/annonces/${a.id}`} className="hover:text-primary transition-colors">
+                      <Link href={`/admin/annonces/${a.id}`} className="hover:text-primary transition-colors">
                         <div className="flex items-center gap-1.5">
                           {a.fb_post_id?.startsWith("tiktok_") && <Video className="h-3.5 w-3.5 text-pink-400 shrink-0" />}
                           {a.type_offre ? (
@@ -290,7 +290,7 @@ export default function AnnoncesPage() {
                     </td>
                     {/* Type bien */}
                     <td className="p-3">
-                      <Link href={`/annonces/${a.id}`} className="hover:text-primary transition-colors">
+                      <Link href={`/admin/annonces/${a.id}`} className="hover:text-primary transition-colors">
                         {a.type_bien ? (
                           <span className="capitalize">{getTypeBienLabel(a.type_bien)}</span>
                         ) : <span className="text-muted-foreground">-</span>}
@@ -298,7 +298,7 @@ export default function AnnoncesPage() {
                     </td>
                     {/* Prix */}
                     <td className="p-3 text-right">
-                      <Link href={`/annonces/${a.id}`}>
+                      <Link href={`/admin/annonces/${a.id}`}>
                         {a.prix ? (
                           <span className="font-semibold text-primary whitespace-nowrap">{formatPrice(a.prix, a.devise)}</span>
                         ) : <span className="text-muted-foreground">-</span>}
@@ -306,7 +306,7 @@ export default function AnnoncesPage() {
                     </td>
                     {/* Quartier */}
                     <td className="p-3">
-                      <Link href={`/annonces/${a.id}`} className="hover:text-primary">
+                      <Link href={`/admin/annonces/${a.id}`} className="hover:text-primary">
                         {a.quartier || <span className="text-muted-foreground">-</span>}
                       </Link>
                     </td>
@@ -360,7 +360,7 @@ export default function AnnoncesPage() {
         /* ==================== CARDS VIEW ==================== */
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {annonces.map((annonce) => (
-            <Link key={annonce.id} href={`/annonces/${annonce.id}`}>
+            <Link key={annonce.id} href={`/admin/annonces/${annonce.id}`}>
               <Card className="hover:border-primary/50 transition-colors h-full overflow-hidden">
                 {annonce.raw_images?.length > 0 && (
                   <div className="relative h-40 bg-secondary">

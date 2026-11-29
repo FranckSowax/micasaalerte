@@ -96,7 +96,7 @@ export async function BusinessSection({ userId, period }: { userId: string; peri
           {PERIODS.map((p) => (
             <Link
               key={p}
-              href={`/dashboard?periode=${p}`}
+              href={`/admin/dashboard?periode=${p}`}
               className={`rounded px-3 py-1 text-sm ${p === period ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}
               aria-current={p === period ? "page" : undefined}
             >
@@ -177,7 +177,7 @@ export async function BusinessSection({ userId, period }: { userId: string; peri
           <CardContent className="space-y-3 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">Ce mois-ci</span><span className="font-semibold tabular-nums">{fcfa(k.monthRevenue)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Depuis le début</span><span className="font-semibold tabular-nums">{fcfa(k.allTimeRevenue)}</span></div>
-            <Link href="/paiements" className="flex items-center justify-between rounded-md bg-amber-500/10 p-2 hover:bg-amber-500/20">
+            <Link href="/admin/paiements" className="flex items-center justify-between rounded-md bg-amber-500/10 p-2 hover:bg-amber-500/20">
               <span className="flex items-center gap-1.5 text-amber-500"><Clock className="h-4 w-4" aria-hidden="true" /> À valider</span>
               <span className="font-semibold tabular-nums">{k.pending.count} · {fcfa(k.pending.amount)}</span>
             </Link>

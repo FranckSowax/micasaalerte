@@ -196,7 +196,7 @@ export default function ArchivesPage() {
                         )}
                       </td>
                       <td className="p-3 min-w-[220px]">
-                        <Link href={`/annonces/${a.id}`} className="font-medium hover:text-primary flex items-center gap-1.5">
+                        <Link href={`/admin/annonces/${a.id}`} className="font-medium hover:text-primary flex items-center gap-1.5">
                           {a.fb_post_id?.startsWith("tiktok_") && <Video className="h-3.5 w-3.5 text-pink-400 shrink-0" aria-label="TikTok" />}
                           <span className="capitalize">{title}</span>
                         </Link>

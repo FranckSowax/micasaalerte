@@ -31,23 +31,23 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/annonces", label: "Annonces", icon: Building2 },
-  { href: "/carte", label: "Carte", icon: MapIcon },
-  { href: "/archives", label: "Archivage", icon: Archive },
-  { href: "/groupes", label: "Groupes FB", icon: Users },
-  { href: "/agents", label: "Agents immo", icon: UserCircle },
-  { href: "/contributeurs", label: "Contributeurs", icon: UserCheck },
-  { href: "/tiktok", label: "TikTok", icon: Video },
-  { href: "/groupes/raw-posts", label: "Données brutes", icon: Database },
-  { href: "/clients", label: "Clients", icon: Users2 },
-  { href: "/paiements", label: "Paiements", icon: Wallet },
-  { href: "/verifications", label: "À vérifier", icon: ClipboardCheck },
-  { href: "/envois", label: "Envois", icon: Send },
-  { href: "/avis", label: "Avis clients", icon: Flag },
-  { href: "/diffusion", label: "Diffusion", icon: Megaphone },
-  { href: "/whatsapp", label: "WhatsApp", icon: MessageSquare },
-  { href: "/settings", label: "Paramètres", icon: Settings },
+  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/annonces", label: "Annonces", icon: Building2 },
+  { href: "/admin/carte", label: "Carte", icon: MapIcon },
+  { href: "/admin/archives", label: "Archivage", icon: Archive },
+  { href: "/admin/groupes", label: "Groupes FB", icon: Users },
+  { href: "/admin/agents", label: "Agents immo", icon: UserCircle },
+  { href: "/admin/contributeurs", label: "Contributeurs", icon: UserCheck },
+  { href: "/admin/tiktok", label: "TikTok", icon: Video },
+  { href: "/admin/groupes/raw-posts", label: "Données brutes", icon: Database },
+  { href: "/admin/clients", label: "Clients", icon: Users2 },
+  { href: "/admin/paiements", label: "Paiements", icon: Wallet },
+  { href: "/admin/verifications", label: "À vérifier", icon: ClipboardCheck },
+  { href: "/admin/envois", label: "Envois", icon: Send },
+  { href: "/admin/avis", label: "Avis clients", icon: Flag },
+  { href: "/admin/diffusion", label: "Diffusion", icon: Megaphone },
+  { href: "/admin/whatsapp", label: "WhatsApp", icon: MessageSquare },
+  { href: "/admin/settings", label: "Paramètres", icon: Settings },
 ];
 
 export function Sidebar() {
@@ -104,7 +104,7 @@ export function Sidebar() {
             >
               <item.icon className="h-5 w-5" />
               <span className="flex-1">{item.label}</span>
-              {item.href === "/paiements" && pendingPayments > 0 && (
+              {item.href === "/admin/paiements" && pendingPayments > 0 && (
                 <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-black" aria-label={`${pendingPayments} paiement${pendingPayments > 1 ? "s" : ""} à vérifier`}>
                   {pendingPayments}
                 </span>

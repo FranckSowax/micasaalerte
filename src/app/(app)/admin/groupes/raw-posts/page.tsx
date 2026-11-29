@@ -67,7 +67,7 @@ export default function RawPostsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/groupes">
+        <Link href="/admin/groupes">
           <Button variant="ghost" size="icon"><ArrowLeft className="h-5 w-5" /></Button>
         </Link>
         <div>
@@ -127,7 +127,7 @@ export default function RawPostsPage() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {post.annonce_id && (
-                        <Link href={`/annonces/${post.annonce_id}`} onClick={(e) => e.stopPropagation()}>
+                        <Link href={`/admin/annonces/${post.annonce_id}`} onClick={(e) => e.stopPropagation()}>
                           <Badge variant="default" className="cursor-pointer">Voir annonce</Badge>
                         </Link>
                       )}

@@ -296,7 +296,7 @@ export default function AvisPage() {
                         <Button size="sm" variant="outline" disabled={busy === r.annonce.id} onClick={() => act(r, "ignore")}>
                           <X className="h-4 w-4 mr-1" /> Garder l&apos;annonce
                         </Button>
-                        <Link href={`/annonces/${r.annonce.id}`} className="inline-flex items-center h-9 px-3 rounded-md border border-input text-sm hover:bg-accent">
+                        <Link href={`/admin/annonces/${r.annonce.id}`} className="inline-flex items-center h-9 px-3 rounded-md border border-input text-sm hover:bg-accent">
                           <Pencil className="h-4 w-4 mr-1" /> Ouvrir l&apos;annonce
                         </Link>
                         {r.annonce.postUrl && (
@@ -341,7 +341,7 @@ export default function AvisPage() {
                   <div key={i} className="p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
                     <Badge className={f.feedback === "pertinente" ? "bg-green-500/20 text-green-400" : "bg-amber-500/20 text-amber-400"}>{LABELS[f.feedback || ""] || f.feedback}</Badge>
                     <span className="font-medium">{f.name || f.phone}</span>
-                    <Link href={`/annonces/${f.annonce.id}`} className="flex-1 min-w-0 truncate text-muted-foreground hover:underline">{line(f.annonce) || "Annonce sans détail"}</Link>
+                    <Link href={`/admin/annonces/${f.annonce.id}`} className="flex-1 min-w-0 truncate text-muted-foreground hover:underline">{line(f.annonce) || "Annonce sans détail"}</Link>
                     {f.at && <span className="text-xs text-muted-foreground shrink-0">{formatDate(f.at)}</span>}
                   </div>
                 ))}

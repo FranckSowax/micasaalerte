@@ -7,7 +7,7 @@ import { checkRateLimit, getClientIp } from "@/lib/request-limit";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 // Connexion, étape 2 : vérification du code reçu sur WhatsApp.
-// - numéro d'un agent  → session Supabase (administration), redirection vers /dashboard ;
+// - numéro d'un agent  → session Supabase (administration), redirection vers /admin/dashboard ;
 // - numéro d'un abonné → son espace client s'ouvre sur cet appareil, redirection vers /c/<lien>.
 
 export const dynamic = "force-dynamic";
@@ -82,5 +82,5 @@ export async function POST(request: Request) {
     return fail("Connexion impossible. Utilisez la connexion par email.", 500);
   }
 
-  return done(challenge.nonce, "/dashboard");
+  return done(challenge.nonce, "/admin/dashboard");
 }

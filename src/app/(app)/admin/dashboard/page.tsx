@@ -224,7 +224,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ per
                 {recentAnnonces.map((a) => (
                   <Link
                     key={a.id}
-                    href={`/annonces/${a.id}`}
+                    href={`/admin/annonces/${a.id}`}
                     className="block p-3 rounded-md bg-background hover:bg-accent transition-colors"
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -265,7 +265,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ per
             {!groups?.length ? (
               <div className="text-center py-4">
                 <p className="text-muted-foreground text-sm mb-3">Aucun groupe configuré</p>
-                <Link href="/groupes">
+                <Link href="/admin/groupes">
                   <Badge className="cursor-pointer">Ajouter un groupe</Badge>
                 </Link>
               </div>

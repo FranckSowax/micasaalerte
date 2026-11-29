@@ -115,7 +115,7 @@ export default function ClientSendsPage(props: { params: Promise<{ id: string }>
 
   return (
     <div className="space-y-6">
-      <Link href="/clients" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link href="/admin/clients" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Clients
       </Link>
 
@@ -238,7 +238,7 @@ export default function ClientSendsPage(props: { params: Promise<{ id: string }>
                   <Card key={item.sendId}>
                     <CardContent className="p-3">
                       {a ? (
-                        <Link href={`/annonces/${item.annonceId}`} className="block rounded-md hover:bg-accent/40 transition-colors">
+                        <Link href={`/admin/annonces/${item.annonceId}`} className="block rounded-md hover:bg-accent/40 transition-colors">
                           {body}
                         </Link>
                       ) : (

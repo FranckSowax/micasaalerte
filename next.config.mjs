@@ -11,6 +11,12 @@ const SECURITY_HEADERS = [
   { key: "Permissions-Policy", value: "geolocation=(self), camera=(), microphone=(), payment=()" },
 ];
 
+// Rubriques de l'administration (dossiers de src/app/(app)/admin).
+const ADMIN_SECTIONS = [
+  "dashboard", "annonces", "carte", "archives", "groupes", "agents", "contributeurs", "tiktok",
+  "clients", "paiements", "verifications", "envois", "avis", "whatsapp", "diffusion", "settings",
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // N'annonce pas la technologie utilisée.
@@ -24,6 +30,17 @@ const nextConfig = {
   },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
+  // Les pages d'administration sont passées sous /admin : les anciennes adresses (favoris,
+  // liens déjà envoyés sur WhatsApp) mènent à la nouvelle. /admin seul ouvre le tableau de bord.
+  async redirects() {
+    return [
+      { source: "/admin", destination: "/admin/dashboard", permanent: false },
+      ...ADMIN_SECTIONS.flatMap((section) => [
+        { source: `/${section}`, destination: `/admin/${section}`, permanent: false },
+        { source: `/${section}/:path*`, destination: `/admin/${section}/:path*`, permanent: false },
+      ]),
+    ];
   },
 };
 

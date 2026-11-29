@@ -115,7 +115,7 @@ publication.
   resume quotidien, jamais deux fois la meme annonce au meme abonne.
 - Non couvert pour l'instant : OCR des photos, transcription audio des videos.
 
-- **Carte** (`/carte`, administration) : annonces localisees regroupees par lieu et secteurs des demandes
+- **Carte** (`/admin/carte`) : annonces localisees regroupees par lieu et secteurs des demandes
   clients, sur fond OpenStreetMap (Leaflet).
 - **Demande client** (`/demande/[userId]`) : le client choisit un quartier ou touche la carte, puis regle
   un rayon de 1 a 5 km (1 km par defaut) ; les quartiers compris dans le rayon sont affiches.
@@ -138,7 +138,7 @@ publication.
   « souhaites » (score) ou « indispensables » (l'annonce doit les mentionner). Un numero deja
   inscrit est refuse et renvoye vers `/login` (il modifie ses criteres dans son espace). « Deconnexion »
   dans l'espace client delie l'appareil. Un compte agent se cree par email : `/signup?agent=1`.
-- **Avis des abonnes** (`src/lib/reports.ts`, ecran `/avis`) : chaque annonce recue peut etre jugee
+- **Avis des abonnes** (`src/lib/reports.ts`, ecran `/admin/avis`) : chaque annonce recue peut etre jugee
   pertinente, pas pertinente (prix, quartier, type, equipements), deja louee ou vendue, ou signalee
   comme arnaque. Deux abonnes differents qui signalent la meme annonce la retirent automatiquement
   chez tous (`annonces.status = archived`, `details.withdrawn`) ; l'agent peut aussi la retirer, la
@@ -148,7 +148,7 @@ publication.
   Un quartier, un type ou un niveau de prix ecarte au moins deux fois (et jamais juge pertinent) fait
   baisser le score des annonces semblables ; un quartier juge pertinent le fait monter. Les criteres
   obligatoires ne changent jamais. Applique par le cron, l'inscription et la modification des criteres.
-  L'ecran `/avis` montre ce qui a ete appris et propose une analyse d'ensemble par le modele d'IA
+  L'ecran `/admin/avis` montre ce qui a ete appris et propose une analyse d'ensemble par le modele d'IA
   (raisonnement, constats, recommandations), sans donnee personnelle et sans effet automatique.
 - **Textes tronques par le flux** (`src/lib/complete-annonce.ts`) : pour certaines publications
   (premiere ligne mise en titre par Facebook, suite sous « Voir plus »), rss.app ne transmet que
@@ -156,7 +156,7 @@ publication.
   de la collecte). Ces annonces sont retenues pour verification, jamais envoyees d'office. La fiche
   annonce les signale et permet a l'agent de coller le texte complet : l'annonce est reanalysee.
   Si le flux fournit plus tard un texte nettement plus long, la reanalyse est automatique (`enriched`).
-- **Journal des envois** (ecran `/envois`) : chaque annonce envoyee a un abonne, son parcours
+- **Journal des envois** (ecran `/admin/envois`) : chaque annonce envoyee a un abonne, son parcours
   (collecte, analyse, envoi, reaction) et le detail du matching recalcule avec ses criteres actuels.
 - **Abonnement** (`src/lib/subscription.ts`) : 24 h d'essai gratuit a la premiere inscription, puis
   trois formules : 1 jour a 1 000 FCFA (48 h pendant la promo de lancement, constante `LAUNCH_PROMO`),

@@ -260,7 +260,7 @@ export default function ClientsPage() {
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <Link href={`/clients/${d.id}`} className="font-medium hover:underline underline-offset-2">
+                      <Link href={`/admin/clients/${d.id}`} className="font-medium hover:underline underline-offset-2">
                         {d.client_name || "Sans nom"}
                       </Link>
                       <Badge variant={d.is_active ? "default" : "secondary"}>{d.is_active ? "Actif" : "Inactif"}</Badge>
@@ -293,7 +293,7 @@ export default function ClientsPage() {
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                     <Link
-                      href={`/clients/${d.id}`}
+                      href={`/admin/clients/${d.id}`}
                       className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input px-3 text-sm hover:bg-accent"
                     >
                       <ListChecks className="h-4 w-4" aria-hidden="true" /> Annonces

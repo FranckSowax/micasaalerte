@@ -74,7 +74,7 @@ export default async function AnnonceDetailPage(
   return (
     <div className="space-y-6 max-w-4xl">
       <div className="flex items-center gap-4">
-        <Link href="/annonces">
+        <Link href="/admin/annonces">
           <Button variant="ghost" size="icon">
             <ArrowLeft className="h-5 w-5" />
           </Button>

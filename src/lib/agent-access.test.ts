@@ -33,6 +33,6 @@ describe("accès à l'administration", () => {
     for (const p of ["/api/auth/otp/request", "/api/client/tok", "/api/demands/public", "/api/webhook/waha", "/api/cron/rss", "/api/health", "/api/quartiers"]) {
       expect(isAgentApi(p)).toBe(false);
     }
-    expect(isAgentApi("/dashboard")).toBe(false);
+    expect(isAgentApi("/admin/dashboard")).toBe(false);
   });
 });
