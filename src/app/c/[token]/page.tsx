@@ -347,6 +347,15 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
   const [filters, setFilters] = useState<ListingFilters>(NO_FILTERS);
 
   const [leaving, setLeaving] = useState(false);
+  // WHY: au retour arrière depuis la page E-Billing, le navigateur restaure la page telle qu'elle
+  // était au départ (bfcache), bouton « Payer » encore grisé. On le réactive à chaque réaffichage.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setSaving(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
   // Annonce pour laquelle l'abonné choisit la raison de « Pas pertinente ».
   const [reasonFor, setReasonFor] = useState<string | null>(null);
   // Annonces dont l'abonné a contacté l'annonceur, et relances déjà répondues (mémoire du téléphone).
