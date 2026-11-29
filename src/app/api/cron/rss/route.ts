@@ -25,6 +25,7 @@ function rememberKnown(key: string, textLength: number) {
   if (knownPosts.size >= KNOWN_CACHE_MAX) knownPosts.clear();
   knownPosts.set(key, Math.max(textLength, knownPosts.get(key) ?? 0));
 }
+import { sweepOnlinePayments } from "@/lib/payment-confirm";
 import { configuredFeedUrls, feedShape, parseFeed, tiktokHandle, type FeedPost } from "@/lib/rss-feed";
 import { NextResponse } from "next/server";
 
@@ -60,6 +61,18 @@ async function handleCron(request: Request) {
 
   const client = createServiceClient();
   const reread = new URL(request.url).searchParams.get("reread") === "on";
+
+  // Paiements Mobile Money en ligne : revérifiés ici, toutes les 5 minutes.
+  // WHY: sans clé E-Billing le site ne reçoit aucune notification ; cette tâche ouvre l'accès de
+  // ceux qui ont payé après avoir fermé la page et clôt les tentatives abandonnées. Elle est
+  // accrochée à la collecte, seule tâche planifiée assez fréquente. Jamais bloquante.
+  let onlinePayments: Record<string, number | boolean> = {};
+  try {
+    onlinePayments = await sweepOnlinePayments(client);
+    if (onlinePayments.checked || onlinePayments.portalDown) console.log(`[paiement] ${JSON.stringify(onlinePayments)}`);
+  } catch (error) {
+    console.error("Online payment sweep failed:", error instanceof Error ? error.message : error);
+  }
   // Tâches de fond : toutes les 30 min, ou à la demande (?housekeeping=on).
   const housekeeping = new URL(request.url).searchParams.get("housekeeping") === "on" || Date.now() - lastHousekeeping >= HOUSEKEEPING_EVERY_MS;
   if (housekeeping) lastHousekeeping = Date.now();
@@ -340,7 +353,7 @@ async function handleCron(request: Request) {
   // ce résumé court permet de suivre la collecte TikTok dans les journaux du service web.
   console.log(`[rss] tiktok ${JSON.stringify({ comptes: tiktokRegistered.size, videosParCompte: tiktokInFeeds, comptesNonEnregistres: unknownTiktok, devenir: tiktokOutcomes })}`);
 
-  return NextResponse.json({ success: true, housekeeping, cachedKnown: knownPosts.size, ...stats, reprocessed, photos, verify, feeds, shapes, unknownSources, aiErrorMessages,
+  return NextResponse.json({ success: true, housekeeping, onlinePayments, cachedKnown: knownPosts.size, ...stats, reprocessed, photos, verify, feeds, shapes, unknownSources, aiErrorMessages,
     tiktok: { registered: Array.from(tiktokRegistered).sort(), inFeeds: tiktokInFeeds, unknown: unknownTiktok, outcomes: tiktokOutcomes },
     ...(reread ? { reread: rereadStats } : {}),
   });

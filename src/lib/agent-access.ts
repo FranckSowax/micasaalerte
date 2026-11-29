@@ -47,7 +47,7 @@ export function allowedAgentIds(profilesOldestFirst: ProfileLite[], env: Record<
 }
 
 /** Routes API ouvertes sans compte agent (elles ont leur propre contrôle d'accès). */
-const PUBLIC_API = ["/api/auth/", "/api/client/", "/api/demands/public", "/api/webhook/", "/api/cron/", "/api/health", "/api/quartiers"];
+const PUBLIC_API = ["/api/auth/", "/api/client/", "/api/paiement/", "/api/demands/public", "/api/webhook/", "/api/cron/", "/api/health", "/api/quartiers"];
 
 /** La route API est-elle réservée aux agents ? */
 export function isAgentApi(pathname: string): boolean {

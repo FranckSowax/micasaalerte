@@ -63,7 +63,8 @@ export function Sidebar() {
     supabase
       .from("subscription_payments")
       .select("id", { count: "exact", head: true })
-      .eq("status", "pending")
+      // Déclarations à valider et paiements en ligne à contrôler.
+      .in("status", ["pending", "a_verifier"])
       .then(({ count }) => {
         if (!cancelled) setPendingPayments(count ?? 0);
       });

@@ -706,3 +706,35 @@ ALTER TABLE public.fb_group_posts_checks ENABLE ROW LEVEL SECURITY;
 -- L'application fixe déjà trial_ends_at à l'inscription ; ce défaut couvre les autres insertions.
 -- Les essais déjà commencés ne sont pas modifiés.
 ALTER TABLE client_demands ALTER COLUMN trial_ends_at SET DEFAULT now();
+
+-- ============================================================
+-- PAIEMENT MOBILE MONEY EN LIGNE (portail futursowax.com/paiement, références MICAS_…)
+-- Une ligne par tentative de paiement en ligne, dans la même table que les déclarations manuelles.
+-- provider : 'manual' (déclaration validée par l'agent) ou 'portal' (paiement en ligne).
+-- Statuts en ligne : initiated (en cours), confirmed (payé et livré), failed, expired,
+-- a_verifier (payé mais montant inférieur à l'attendu, ou livraison impossible : contrôle de l'agent).
+-- ============================================================
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS plan TEXT;
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS bill_id TEXT;
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS post_url TEXT;
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS paid_amount INTEGER;
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS transaction_id TEXT;
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS payment_system TEXT;
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS raw JSONB;
+
+-- WHY: une seule instruction avec NOT VALID (pas de relecture de la table) et lock_timeout :
+-- pas d'interblocage avec l'application en marche.
+SET lock_timeout = '5s';
+ALTER TABLE subscription_payments
+    DROP CONSTRAINT IF EXISTS subscription_payments_status_check,
+    ADD CONSTRAINT subscription_payments_status_check
+        CHECK (status IN ('pending', 'confirmed', 'rejected', 'initiated', 'failed', 'expired', 'a_verifier')) NOT VALID;
+RESET lock_timeout;
+
+-- Une référence en ligne ne sert qu'une fois.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_subscription_payments_online_reference
+    ON subscription_payments(reference) WHERE provider = 'portal';
+CREATE INDEX IF NOT EXISTS idx_subscription_payments_online
+    ON subscription_payments(provider, status, created_at);

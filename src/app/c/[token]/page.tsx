@@ -191,6 +191,8 @@ interface Subscription {
   neverActive?: boolean;
   payment?: { reference: string; operator: string; ussd: string; code: string; name: string; contact: string } | null;
   pendingPayment: boolean;
+  /** Paiement Mobile Money en ligne disponible (Airtel Money, Moov Money). */
+  onlinePayment?: boolean;
 }
 
 interface Criteria {
@@ -584,6 +586,34 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
     setSaving(false);
   };
 
+  // Paiement en ligne : le serveur crée la facture, puis on part vers la page de paiement E-Billing.
+  const payOnline = async () => {
+    setSaving(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/client/${params.token}/pay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && typeof data.redirect === "string") {
+        // Mémorisé pour le bouton « Retour à mon espace » de la page de vérification.
+        try {
+          window.localStorage.setItem("mca_space_path", window.location.pathname);
+        } catch {
+          // Stockage indisponible : la page de vérification renvoie au lien WhatsApp.
+        }
+        window.location.assign(data.redirect);
+        return;
+      }
+      setNotice({ ok: false, text: data.error || "Paiement indisponible pour le moment." });
+    } catch {
+      setNotice({ ok: false, text: "Connexion impossible. Réessayez." });
+    }
+    setSaving(false);
+  };
+
   const declarePayment = async () => {
     setSaving(true);
     setNotice(null);
@@ -846,6 +876,19 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                         </button>
                       ))}
                     </div>
+                    {sub.onlinePayment && (
+                      <div className="space-y-2">
+                        <Button className="w-full min-h-[48px] rounded-full" onClick={payOnline} disabled={saving}>
+                          {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Wallet className="h-4 w-4 mr-1" />} Payer {chosen.price.toLocaleString("fr-FR")} FCFA en ligne
+                        </Button>
+                        <p className="text-xs text-muted-foreground text-center">
+                          Airtel Money ou Moov Money, sur la page sécurisée E-Billing. Votre accès s&apos;ouvre dès que le paiement est confirmé.
+                        </p>
+                      </div>
+                    )}
+                    {sub.onlinePayment && sub.payment && (
+                      <p className="text-sm font-medium pt-2 border-t border-border">Ou payez par code marchand :</p>
+                    )}
                     {sub.payment ? (
                       <>
                         <div className="rounded-xl border-2 border-primary bg-primary/10 px-4 py-3 text-center">
@@ -872,13 +915,13 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                         <p className="text-sm text-muted-foreground">
                           La référence est indispensable : sans elle, votre paiement ne peut pas être rattaché à votre abonnement. Un souci ? Appelez {sub.payment.name} au {sub.payment.contact}.
                         </p>
-                        <Button className="w-full min-h-[48px] rounded-full" onClick={declarePayment} disabled={saving}>
+                        <Button className="w-full min-h-[48px] rounded-full" variant={sub.onlinePayment ? "outline" : "default"} onClick={declarePayment} disabled={saving}>
                           {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Check className="h-4 w-4 mr-1" />} J&apos;ai payé avec cette référence
                         </Button>
                       </>
-                    ) : (
+                    ) : !sub.onlinePayment ? (
                       <p className="text-sm text-muted-foreground">Le paiement est indisponible pour le moment. Réessayez dans quelques minutes.</p>
-                    )}
+                    ) : null}
                   </div>
                 )}
               </CardContent>

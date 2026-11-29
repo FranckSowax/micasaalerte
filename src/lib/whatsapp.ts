@@ -149,6 +149,46 @@ export function formatPaymentDeclaredMessage(params: { client: string; amount: n
   ].join("\n");
 }
 
+/**
+ * Message à l'agent pour un paiement Mobile Money en ligne : encaissé (accès ouvert tout seul),
+ * ou à contrôler (montant inférieur au prix de la formule, ou accès non ouvert).
+ *
+ * @example formatOnlinePaymentMessage({ kind: "paid", client: "Awa (24177…)", amount: 1000, paidAmount: 1000, days: 2, reference: "MICAS_…", link })
+ */
+export function formatOnlinePaymentMessage(params: {
+  kind: "paid" | "review";
+  client: string;
+  amount: number;
+  paidAmount: number | null;
+  days: number;
+  reference: string;
+  link: string;
+}): string {
+  const fcfa = (n: number) => `${n.toLocaleString("fr-FR")} FCFA`;
+  const duration = `${params.days} jour${params.days > 1 ? "s" : ""}`;
+  if (params.kind === "paid") {
+    return [
+      "*Mi Casa Gabon — paiement en ligne reçu*",
+      "",
+      `${params.client} a payé ${fcfa(params.paidAmount ?? params.amount)} par Mobile Money (${duration}).`,
+      "Son accès est ouvert, rien à valider.",
+      `Référence : *${params.reference}*`,
+    ].join("\n");
+  }
+  return [
+    "*Mi Casa Gabon — paiement en ligne à contrôler*",
+    "",
+    params.paidAmount !== null && params.paidAmount < params.amount
+      ? `${params.client} a payé ${fcfa(params.paidAmount)} au lieu de ${fcfa(params.amount)} (${duration}).`
+      : `${params.client} a payé ${fcfa(params.paidAmount ?? params.amount)} (${duration}), mais son accès n'a pas pu être ouvert.`,
+    "Rien n'a été activé. Contrôlez le paiement dans futursowax.com/gestion.",
+    `Référence : *${params.reference}*`,
+    "",
+    "Puis revérifiez ou activez ici :",
+    params.link,
+  ].join("\n");
+}
+
 export function formatAnnonceMessage(annonce: Annonce): string {
   const lines: string[] = [];
 

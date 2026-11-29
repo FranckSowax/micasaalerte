@@ -161,6 +161,8 @@ export async function GET(request: Request, props: { params: Promise<{ token: st
         // Paiement Airtel Money : code marchand et référence de commande propre à ce paiement.
         payment: orderRef ? { reference: orderRef, ...paymentMerchant() } : null,
         pendingPayment: !!pending?.length,
+        // Paiement Mobile Money en ligne (portail) ; MOBILE_MONEY_ONLINE=off le masque sans redéploiement de code.
+        onlinePayment: process.env.MOBILE_MONEY_ONLINE !== "off",
       },
       criteria: {
         typeOffre: demand.filter_type_offre || [],

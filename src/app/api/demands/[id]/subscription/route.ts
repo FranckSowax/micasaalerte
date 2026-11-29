@@ -1,9 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { pickForDemand, recordSelection } from "@/lib/selection";
-import type { Annonce, ClientDemand } from "@/types/database";
-import { clientLink, generateAccessToken } from "@/lib/client-access";
-import { extendPaidUntil, findPlan, formatDeadline, PLAN_IDS } from "@/lib/subscription";
-import { formatSubscriptionActivatedMessage, sendWhatsAppMessage } from "@/lib/whatsapp";
+import { activateDemand } from "@/lib/activation";
+import { findPlan, PLAN_IDS } from "@/lib/subscription";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -57,19 +54,11 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     .limit(1)
     .maybeSingle();
   const days = typeof pending?.days === "number" && pending.days > 0 ? pending.days : plan.days;
-  const paidUntil = extendPaidUntil(demand, now, days);
-  const token = (demand.access_token as string | null) || generateAccessToken();
 
-  const { error } = await supabase
-    .from("client_demands")
-    .update({ paid_until: paidUntil, expiry_notified_at: null, is_active: true, access_token: token })
-    .eq("id", params.id)
-    .eq("user_id", user.id);
-  if (error) {
-    // Colonnes d'abonnement absentes : la migration SQL n'a pas été exécutée.
-    console.error("Subscription activation failed:", error.message);
-    return NextResponse.json({ error: "Activation impossible : relancez supabase_schema.sql dans Supabase." }, { status: 500 });
-  }
+  // WHY: clé service pour l'écriture — l'agent n'a qu'un droit de lecture sur client_demand_sends
+  // (RLS). L'appartenance du client à l'agent a été vérifiée plus haut.
+  const result = await activateDemand(createServiceClient(), demand, days, now);
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 500 });
 
   // Trace du paiement : on confirme la déclaration en attente, sinon on en crée une.
   const { data: confirmed } = await supabase
@@ -90,32 +79,5 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     });
   }
 
-  // Premier message de l'abonnement : les annonces récentes qui correspondent sont ajoutées tout de
-  // suite à l'espace et annoncées dans le message de validation, sans attendre le passage horaire.
-  // WHY: clé service pour l'écriture — l'agent n'a qu'un droit de lecture sur client_demand_sends
-  // (RLS). L'appartenance du client à l'agent a été vérifiée plus haut.
-  const service = createServiceClient();
-  const active = { ...demand, paid_until: paidUntil, expiry_notified_at: null, is_active: true, access_token: token } as unknown as ClientDemand;
-  let picked: Annonce[] = [];
-  try {
-    picked = await pickForDemand(service, active, now);
-  } catch (err) {
-    console.error("Activation selection failed:", err instanceof Error ? err.message : err);
-  }
-
-  const sent = await sendWhatsAppMessage(
-    demand.client_phone as string,
-    formatSubscriptionActivatedMessage({
-      name: demand.client_name as string | null,
-      until: formatDeadline(paidUntil),
-      link: clientLink(token),
-      count: picked.length,
-    })
-  );
-  if (!sent.success) console.error("Activation WhatsApp send failed:", sent.error);
-
-  // Enregistrées même si le message a échoué : l'abonné les trouve dans son espace.
-  const added = picked.length ? await recordSelection(service, active, picked, sent.success && sent.messageId ? sent.messageId : "activation") : 0;
-
-  return NextResponse.json({ success: true, paidUntil, notified: sent.success, added });
+  return NextResponse.json({ success: true, paidUntil: result.paidUntil, notified: result.notified, added: result.added });
 }

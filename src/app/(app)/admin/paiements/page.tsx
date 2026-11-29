@@ -14,7 +14,11 @@ interface PaymentRow {
   reference: string | null;
   amount: number | null;
   days: number | null;
-  status: "pending" | "confirmed" | "rejected";
+  status: "pending" | "confirmed" | "rejected" | "a_verifier" | "failed" | "expired";
+  /** manual : déclaration validée par l'agent ; portal : paiement Mobile Money en ligne. */
+  provider?: string | null;
+  paid_amount?: number | null;
+  payment_system?: string | null;
   created_at: string;
   confirmed_at: string | null;
 }
@@ -29,7 +33,13 @@ const STATUS = {
   pending: { label: "À vérifier", className: "bg-amber-500/20 text-amber-400" },
   confirmed: { label: "Validé", className: "bg-green-500/20 text-green-400" },
   rejected: { label: "Refusé", className: "bg-red-500/20 text-red-400" },
+  a_verifier: { label: "À contrôler", className: "bg-amber-500/20 text-amber-400" },
+  failed: { label: "Échoué", className: "bg-red-500/20 text-red-400" },
+  expired: { label: "Expiré", className: "bg-muted text-muted-foreground" },
 };
+
+/** Statuts affichés : les tentatives en ligne en cours ou abandonnées (3 sur 4) ne sont pas listées. */
+const SHOWN = ["pending", "confirmed", "rejected", "a_verifier"];
 
 /**
  * Paiements déclarés par les abonnés. L'agent retrouve la référence dans son relevé Airtel Money,
@@ -47,11 +57,11 @@ export default function PaiementsPage() {
   const supabase = createClient();
 
   const load = useCallback(async () => {
-    const { data, error: paymentsError } = await supabase
-      .from("subscription_payments")
-      .select("id, demand_id, reference, amount, days, status, created_at, confirmed_at")
-      .order("created_at", { ascending: false })
-      .limit(100);
+    const read = (columns: string) =>
+      supabase.from("subscription_payments").select(columns).in("status", SHOWN).order("created_at", { ascending: false }).limit(100);
+    let { data, error: paymentsError } = await read("id, demand_id, reference, amount, days, status, created_at, confirmed_at, provider, paid_amount, payment_system");
+    // Colonnes du paiement en ligne absentes (script SQL pas encore relancé) : lecture sans elles.
+    if (paymentsError) ({ data, error: paymentsError } = await read("id, demand_id, reference, amount, days, status, created_at, confirmed_at"));
     // Table absente tant que le script SQL n'a pas été relancé.
     setMissingTable(!!paymentsError);
     const rows = (data || []) as unknown as PaymentRow[];
@@ -102,6 +112,24 @@ export default function PaiementsPage() {
     setBusy(null);
   };
 
+  // Paiement en ligne « à contrôler » : nouvelle lecture du portail (montant mis à jour, accès à ouvrir).
+  const recheck = async (payment: PaymentRow) => {
+    setError(""); setSuccess(""); setBusy(payment.id);
+    try {
+      const res = await fetch(`/api/payments/${payment.id}/recheck`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setError(data.error || "Vérification impossible");
+      else if (data.portalDown) setError("Le portail de paiement ne répond pas. Réessayez dans quelques minutes.");
+      else if (data.status === "success") setSuccess("Paiement confirmé : l'accès de l'abonné est ouvert.");
+      else if (data.status === "a_verifier") setError("Toujours à contrôler : le montant payé est inférieur au prix de la formule. Vérifiez dans futursowax.com/gestion, puis activez l'abonné depuis l'écran Clients si le paiement est bon.");
+      else setError("Ce paiement n'est pas confirmé par le portail.");
+      await load();
+    } catch {
+      setError("Connexion impossible. Réessayez.");
+    }
+    setBusy(null);
+  };
+
   const copy = async (reference: string) => {
     try {
       await navigator.clipboard.writeText(reference);
@@ -112,34 +140,47 @@ export default function PaiementsPage() {
     }
   };
 
-  const pending = payments.filter((p) => p.status === "pending");
-  const processed = payments.filter((p) => p.status !== "pending").slice(0, 30);
+  const pending = payments.filter((p) => p.status === "pending" || p.status === "a_verifier");
+  const processed = payments.filter((p) => p.status !== "pending" && p.status !== "a_verifier").slice(0, 30);
 
   const row = (p: PaymentRow) => {
     const who = clients.get(p.demand_id);
     return (
-      <Card key={p.id} className={p.status === "pending" ? "border-amber-500/60" : ""}>
+      <Card key={p.id} className={p.status === "pending" || p.status === "a_verifier" ? "border-amber-500/60" : ""}>
         <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1 min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <Badge className={STATUS[p.status].className}>{STATUS[p.status].label}</Badge>
+              {p.provider === "portal" && <Badge variant="outline">En ligne{p.payment_system ? ` · ${p.payment_system}` : ""}</Badge>}
               <span className="font-medium">{who?.client_name || "Abonné sans nom"}</span>
               <span className="text-sm text-muted-foreground">{who?.client_phone}</span>
             </div>
             <p className="text-sm">
               <span className="font-bold">{p.amount?.toLocaleString("fr-FR") ?? "?"} FCFA</span> pour {p.days ?? "?"} jour{(p.days ?? 0) > 1 ? "s" : ""} · référence{" "}
-              <span className="font-mono font-bold text-base">{p.reference || "non fournie"}</span>
+              <span className={`font-mono font-bold ${p.provider === "portal" ? "text-xs break-all" : "text-base"}`}>{p.reference || "non fournie"}</span>
               {p.reference && (
                 <button type="button" className="ml-2 inline-flex items-center text-xs text-primary hover:underline" onClick={() => copy(p.reference as string)}>
                   <Copy className="h-3 w-3 mr-1" />{copied === p.reference ? "Copiée" : "Copier"}
                 </button>
               )}
             </p>
+            {p.status === "a_verifier" && (
+              <p className="text-sm text-amber-400">
+                Payé en ligne{typeof p.paid_amount === "number" ? ` : ${p.paid_amount.toLocaleString("fr-FR")} FCFA reçus` : ""}, mais rien n&apos;a été activé. Contrôlez dans futursowax.com/gestion.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
-              Déclaré le {formatDate(p.created_at)}
+              {p.provider === "portal" ? "Lancé" : "Déclaré"} le {formatDate(p.created_at)}
               {p.confirmed_at ? ` · traité le ${formatDate(p.confirmed_at)}` : ""}
             </p>
           </div>
+          {p.status === "a_verifier" && (
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Button size="sm" variant="outline" disabled={busy === p.id} onClick={() => recheck(p)}>
+                {busy === p.id ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1" />} Revérifier
+              </Button>
+            </div>
+          )}
           {p.status === "pending" && (
             <div className="flex flex-wrap gap-2 shrink-0">
               <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" disabled={busy === p.id} onClick={() => act(p, "activate")}>
@@ -160,7 +201,7 @@ export default function PaiementsPage() {
       <div>
         <h1 className="text-3xl font-bold">Paiements</h1>
         <p className="text-muted-foreground mt-1">
-          Les abonnés déclarent leur paiement Airtel Money avec une référence de commande. Retrouvez cette référence dans votre relevé marchand, puis validez : l&apos;abonnement démarre et l&apos;abonné reçoit sur WhatsApp la confirmation avec sa première sélection d&apos;annonces.
+          Les paiements en ligne (Airtel Money, Moov Money) sont confirmés automatiquement : l&apos;accès s&apos;ouvre sans action de votre part. Les paiements par code marchand restent à valider : retrouvez la référence dans votre relevé, puis validez.
         </p>
       </div>
 
