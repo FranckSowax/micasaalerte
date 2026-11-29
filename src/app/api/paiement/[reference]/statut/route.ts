@@ -10,8 +10,13 @@ import { createServiceClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-/** Le portail n'est interrogé qu'une fois toutes les 5 secondes par référence. */
-const CHECK_EVERY_MS = 5_000;
+/**
+ * Le portail n'est interrogé qu'une fois toutes les 15 secondes par référence.
+ * WHY: le portail a un anti-robot ; 12 appels par minute et par abonné en attente (toutes les
+ * 5 secondes) risquaient de faire bloquer l'adresse du serveur. La page continue d'interroger
+ * le site toutes les 3 secondes, qui répond entre-temps avec le dernier statut connu.
+ */
+const CHECK_EVERY_MS = 15_000;
 const lastCheck = new Map<string, number>();
 
 export async function GET(request: Request, props: { params: Promise<{ reference: string }> }) {

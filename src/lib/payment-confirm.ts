@@ -73,7 +73,7 @@ export async function confirmPayment(service: Service, reference: string, option
     check = await checkStatus(portalConfig(publicBaseUrl()), reference, expected);
   } catch (error) {
     // Portail injoignable ou bloqué : jamais un échec, on revérifiera.
-    if (!(error instanceof PortalUnavailableError)) console.error("Payment check failed:", error instanceof Error ? error.message : error);
+    console.error("Payment check failed:", error instanceof Error ? error.message : error);
     return { status: publicStatus(status), portalDown: true };
   }
 

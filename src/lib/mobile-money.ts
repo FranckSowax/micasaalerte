@@ -107,6 +107,7 @@ async function portal(config: PortalConfig, path: string, form?: Record<string, 
   if (form) headers["Content-Type"] = "application/x-www-form-urlencoded";
   let text: string;
   let ok: boolean;
+  let status: number;
   try {
     const res = await fetch(`${config.url}/${path}`, {
       method: form ? "POST" : "GET",
@@ -116,11 +117,16 @@ async function portal(config: PortalConfig, path: string, form?: Record<string, 
       signal: AbortSignal.timeout(20_000),
     });
     ok = res.ok;
+    status = res.status;
     text = await res.text();
   } catch (error) {
     throw new PortalUnavailableError(error instanceof Error ? error.message : "portail injoignable");
   }
-  if (text.trimStart().startsWith("<")) throw new PortalUnavailableError("réponse HTML (portail bloqué)");
+  if (text.trimStart().startsWith("<")) {
+    // Le code HTTP et le titre de la page disent ce qui bloque (captcha, pare-feu, maintenance).
+    const title = text.match(/<title[^>]*>([^<]{0,80})/i)?.[1]?.trim() || "sans titre";
+    throw new PortalUnavailableError(`réponse HTML (portail bloqué) : HTTP ${status}, « ${title} »`);
+  }
   try {
     return { ok, json: JSON.parse(text) as Json };
   } catch {
