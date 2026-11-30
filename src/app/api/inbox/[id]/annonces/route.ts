@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isExpired } from "@/lib/annonce-lifetime";
 import { clientLink, generateAccessToken, publicBaseUrl } from "@/lib/client-access";
 import { formatAnnonceCard, formatSelectionRecap, type CardSource } from "@/lib/inbox";
-import { findDemand, inboxIdentity } from "@/lib/inbox-store";
+import { findDemand, inboxIdentity, machineSendRefusal } from "@/lib/inbox-store";
 import { matchDemand } from "@/lib/matching";
 import { ownerUserId } from "@/lib/owner";
 import { recordSelection } from "@/lib/selection";
@@ -88,12 +88,15 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const ctx = await load((await props.params).id);
   if (ctx.error) return ctx.error;
   const { me, service, conv, demand, ownerId } = ctx;
+  const refusal = machineSendRefusal(me, conv);
+  if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
   const body = ((await request.json().catch(() => null)) || {}) as Row;
   const ids = Array.isArray(body.annonceIds) ? Array.from(new Set(body.annonceIds.filter((v): v is string => typeof v === "string"))) : [];
   if (!ids.length) return NextResponse.json({ error: "Choisissez au moins une annonce." }, { status: 400 });
   if (ids.length > MAX_SELECTION) return NextResponse.json({ error: `${MAX_SELECTION} annonces au plus par envoi.` }, { status: 400 });
   if (!ownerId) return NextResponse.json({ error: "Compte principal introuvable." }, { status: 500 });
-  const withContact = body.withContact === true;
+  // SECURITY: l'assistant ne choisit pas de donner le contact de l'annonceur — il part seulement si l'accès du client est actif.
+  const withContact = me.machine ? !!demand && subscriptionState(demand).status !== "expired" : body.withContact === true;
   const intro = typeof body.intro === "string" ? body.intro.trim().slice(0, 600) : "";
 
   const { data: rows } = await service.from("annonces").select("*").eq("user_id", ownerId).in("id", ids);

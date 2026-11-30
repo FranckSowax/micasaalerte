@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientLink, publicBaseUrl } from "@/lib/client-access";
 import { clientStage, MAX_PINS, pinsKey, sanitizePins } from "@/lib/inbox";
+import { heldByOther } from "@/lib/inbox-agent";
 import { backfillConversation, botPaused, findDemand, inboxIdentity, INBOX_MISSING, isMissingTable } from "@/lib/inbox-store";
 import { ownerUserId } from "@/lib/owner";
 import { neverActivated, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
@@ -125,6 +126,13 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     const { error } = await service.from("wa_settings").upsert({ key: pinsKey(me.id), value, updated_at: now }, { onConflict: "key" });
     if (error) return NextResponse.json({ error: "Épingle non enregistrée" }, { status: 500 });
     return NextResponse.json({ success: true, pinned: body.action === "pin" });
+  }
+
+  // L'assistant ne prend, ne libère ni ne ferme une conversation suivie par un membre de l'équipe.
+  // Il peut toujours y laisser une note (un brouillon de réponse, par exemple).
+  if (me.machine && body.action !== "note") {
+    const { data: held } = await service.from("wa_conversations").select("assigned_to").eq("id", id).maybeSingle();
+    if (held && heldByOther(held)) return NextResponse.json({ error: "Conversation suivie par un membre de l'équipe : seule la note est permise." }, { status: 403 });
   }
 
   const patch: Row = { updated_at: now };

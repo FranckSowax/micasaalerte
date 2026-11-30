@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
-import { findDemand, inboxIdentity } from "@/lib/inbox-store";
+import { findDemand, inboxIdentity, machineSendRefusal } from "@/lib/inbox-store";
 import { formatDeadline, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import { createServiceClient } from "@/lib/supabase/server";
 import { formatAccessEndedMessage, sendWhatsAppMessage } from "@/lib/whatsapp";
@@ -21,6 +21,8 @@ export async function POST(_request: Request, props: { params: Promise<{ id: str
   const service = createServiceClient();
   const { data: conv } = await service.from("wa_conversations").select("*").eq("id", id).maybeSingle();
   if (!conv) return NextResponse.json({ error: "Conversation introuvable" }, { status: 404 });
+  const refusal = machineSendRefusal(me, conv as Row);
+  if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
   const demand = await findDemand(service, conv as Row);
   if (!demand) return NextResponse.json({ error: "Ce contact n'a pas encore d'alerte : envoyez-lui d'abord le lien d'inscription." }, { status: 409 });
 

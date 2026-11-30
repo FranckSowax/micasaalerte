@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
-import { inboxIdentity } from "@/lib/inbox-store";
+import { inboxIdentity, machineSendRefusal } from "@/lib/inbox-store";
 import { createServiceClient } from "@/lib/supabase/server";
 import { sendWhatsAppMessage, sendWhatsAppVideo } from "@/lib/whatsapp";
 
@@ -25,8 +25,10 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const me = await inboxIdentity();
   if (!me) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   const service = createServiceClient();
-  const { data: conv } = await service.from("wa_conversations").select("id, chat_id").eq("id", id).maybeSingle();
+  const { data: conv } = await service.from("wa_conversations").select("id, chat_id, phone, assigned_to").eq("id", id).maybeSingle();
   if (!conv) return NextResponse.json({ error: "Conversation introuvable" }, { status: 404 });
+  const refusal = machineSendRefusal(me, conv);
+  if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
 
   let text = "";
   let media: { url: string; kind: "image" | "video" } | null = null;

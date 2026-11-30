@@ -1,5 +1,7 @@
 import { randomUUID } from "crypto";
+import { headers } from "next/headers";
 import { fetchAllowedAgentIds } from "@/lib/agent-access";
+import { MACHINE_SENDS_PER_MINUTE, machineAgent, machineSendBlock } from "@/lib/inbox-agent";
 import {
   applyMessage,
   BOT_PAUSE_HOURS,
@@ -16,6 +18,7 @@ import {
   type ThreadMessage,
 } from "@/lib/inbox";
 import { ownerUserId } from "@/lib/owner";
+import { checkRateLimit } from "@/lib/request-limit";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 // Messagerie : accès à la base (clé service). Les règles sont dans inbox.ts ; ici on les applique.
@@ -41,13 +44,17 @@ export interface InboxIdentity {
   role: "admin";
   /** Compte principal : seul à modifier les phrases rapides de l'équipe. */
   isOwner: boolean;
+  /** Assistant connecté par clé (voir inbox-agent.ts) : ses envois sont bornés. */
+  machine: boolean;
 }
 
 /**
  * Qui écrit ? Appelée par toutes les routes de la messagerie. Null si la personne n'est pas un
- * agent autorisé.
+ * agent autorisé. L'assistant s'identifie par clé (en-tête Authorization), l'équipe par sa session.
  */
 export async function inboxIdentity(): Promise<InboxIdentity | null> {
+  const machine = machineAgent((await headers()).get("authorization"));
+  if (machine) return { ...machine, role: "admin", isOwner: false, machine: true };
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   const user = data.user;
@@ -57,7 +64,21 @@ export async function inboxIdentity(): Promise<InboxIdentity | null> {
   const { data: profile } = await createServiceClient().from("profiles").select("full_name, email").eq("id", user.id).maybeSingle();
   const email = ((profile?.email as string | null) || user.email || "").trim();
   const name = ((profile?.full_name as string | null) || "").trim() || email.split("@")[0] || "Agent";
-  return { id: user.id, name, role: "admin", isOwner: (await ownerUserId()) === user.id };
+  return { id: user.id, name, role: "admin", isOwner: (await ownerUserId()) === user.id, machine: false };
+}
+
+/**
+ * Refus d'un envoi demandé par l'assistant : conversation suivie par un humain, numéro hors de la
+ * liste autorisée, ou cadence dépassée. Null pour l'équipe et pour un envoi permis.
+ *
+ * @example const refusal = machineSendRefusal(me, conv); if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+ */
+export function machineSendRefusal(me: InboxIdentity, conv: Row): { status: number; error: string } | null {
+  if (!me.machine) return null;
+  const block = machineSendBlock(conv);
+  if (block) return { status: 403, error: block };
+  const limit = checkRateLimit("inbox-agent-send", MACHINE_SENDS_PER_MINUTE, 60_000);
+  return limit.allowed ? null : { status: 429, error: `Trop d'envois : réessayez dans ${limit.retryAfterSeconds} s.` };
 }
 
 function stateOf(conv: Row): ConversationState {
