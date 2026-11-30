@@ -47,7 +47,7 @@ export type ReanalyzeResult = { ok: true; isRealEstate: boolean } | { ok: false;
  */
 export async function reanalyzeAnnonce(
   client: Client,
-  params: { annonceId: string; userId: string; text: string; legacyAiKey?: string | null; imageText?: string }
+  params: { annonceId: string; userId: string; text: string; legacyAiKey?: string | null; imageText?: string; trustedSource?: boolean }
 ): Promise<ReanalyzeResult> {
   const caption = params.text.trim().slice(0, MAX_COMPLETED_TEXT);
   if (!caption) return { ok: false, error: "Texte vide" };
@@ -60,7 +60,7 @@ export async function reanalyzeAnnonce(
 
   let analysis;
   try {
-    analysis = await analyzePost(text, params.legacyAiKey);
+    analysis = await analyzePost(text, params.legacyAiKey, { trustedSource: params.trustedSource });
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message.slice(0, 300) : "Erreur IA" };
   }

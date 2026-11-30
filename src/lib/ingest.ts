@@ -50,6 +50,18 @@ export interface IngestInput {
   onImageText?: (info: { found: boolean }) => void;
   /** Appelé à la création d'une annonce : indique si elle a pu être placée sur la carte. */
   onNewAnnonce?: (info: { located: boolean }) => void;
+  /**
+   * Publication déjà écartée comme non immobilière : l'analyser une nouvelle fois.
+   * Sert à rattraper les vidéos TikTok rejetées avant que leurs comptes soient tenus pour fiables.
+   */
+  retryRejected?: boolean;
+  /** Appelé avec la raison d'un doublon ou d'un rejet, sans contenu de l'annonce (pour le diagnostic). */
+  onDetail?: (detail: string) => void;
+}
+
+/** Un compte TikTok suivi est un compte d'agent : tout ce qu'il publie est de l'immobilier. */
+function isTrustedSource(input: Pick<IngestInput, "sourceType">): boolean {
+  return input.sourceType === "tiktok";
 }
 
 const MAX_CANDIDATES = 1000;
@@ -191,7 +203,8 @@ export async function ingestPost(client: ServiceClient, input: IngestInput, inde
     .eq("fb_post_id", input.postId)
     .maybeSingle();
 
-  if (seen && seen.ai_status !== "error" && seen.ai_status !== "pending") {
+  const retry = input.retryRejected === true && seen?.ai_status === "not_real_estate";
+  if (seen && seen.ai_status !== "error" && seen.ai_status !== "pending" && !retry) {
     // Publication déjà connue, mais le flux en donne maintenant un texte nettement plus complet
     // (la première fois, seule la première ligne était arrivée) : l'annonce est réanalysée.
     // Sans texte mémorisé à comparer, on ne conclut rien.
@@ -199,7 +212,7 @@ export async function ingestPost(client: ServiceClient, input: IngestInput, inde
       await client.from("raw_posts").update({ raw_text: input.text }).eq("id", seen.id);
       const { data: annonce } = await client.from("annonces").select("id").eq("user_id", input.userId).eq("fb_post_id", input.postId).maybeSingle();
       if (annonce) {
-        const result = await reanalyzeAnnonce(client, { annonceId: annonce.id as string, userId: input.userId, text: input.text, legacyAiKey: input.legacyAiKey });
+        const result = await reanalyzeAnnonce(client, { annonceId: annonce.id as string, userId: input.userId, text: input.text, legacyAiKey: input.legacyAiKey, trustedSource: isTrustedSource(input) });
         if (result.ok) return "enriched";
         input.onAiError?.(result.error);
       }
@@ -258,6 +271,7 @@ export async function ingestPost(client: ServiceClient, input: IngestInput, inde
   if (!text) {
     // Ni légende, ni texte lisible sur l'image : rien à analyser.
     if (rawPostId) await client.from("raw_posts").update({ ai_status: "not_real_estate", ai_error: "Aucun texte lisible" }).eq("id", rawPostId);
+    input.onDetail?.("aucun texte : ni légende, ni texte lisible sur l'image");
     return "not_real_estate";
   }
 
@@ -267,13 +281,14 @@ export async function ingestPost(client: ServiceClient, input: IngestInput, inde
   // Étape 1 : texte quasi identique à une annonce récente → doublon, sans appel à l'IA.
   const textDuplicate = findTextDuplicate(fp, candidates, input.author);
   if (textDuplicate) {
+    input.onDetail?.(`même texte (${textDuplicate.score.toFixed(2)}) que ${(textDuplicate.candidate as IndexedAnnonce).postId}`);
     await linkDuplicate(client, rawPostId, textDuplicate.candidate.id);
     await addSource(client, textDuplicate.candidate.id, sourceRef(input));
     return "duplicate";
   }
 
   try {
-    const analysis = await analyzePost(text, input.legacyAiKey);
+    const analysis = await analyzePost(text, input.legacyAiKey, { trustedSource: isTrustedSource(input) });
 
     if (rawPostId) {
       await client
@@ -286,8 +301,14 @@ export async function ingestPost(client: ServiceClient, input: IngestInput, inde
         .eq("id", rawPostId);
     }
 
-    if (analysis.details.hors_gabon) return "out_of_area";
-    if (!analysis.is_real_estate) return "not_real_estate";
+    if (analysis.details.hors_gabon) {
+      input.onDetail?.("bien situé hors du Gabon");
+      return "out_of_area";
+    }
+    if (!analysis.is_real_estate) {
+      input.onDetail?.(`transaction=${analysis.details.transaction} rejets=${analysis.details.rejets.join("+") || "aucun"}`);
+      return "not_real_estate";
+    }
 
     const key = {
       type_offre: analysis.type_offre,
@@ -302,6 +323,7 @@ export async function ingestPost(client: ServiceClient, input: IngestInput, inde
     const match = findListingDuplicate(fp, key, candidates);
     if (match) {
       const target = match.candidate;
+      input.onDetail?.(`${match.kind} (${match.score.toFixed(2)}) avec ${(target as IndexedAnnonce).postId}`);
       await linkDuplicate(client, rawPostId, target.id);
 
       if (match.kind === "price_update" && analysis.prix) {
@@ -531,6 +553,7 @@ export async function rereadTiktokImages(client: ServiceClient, input: IngestInp
     text: rawText || input.text,
     legacyAiKey: input.legacyAiKey,
     imageText,
+    trustedSource: isTrustedSource(input),
   });
   if (!result.ok) {
     input.onAiError?.(result.error);

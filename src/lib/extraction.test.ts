@@ -161,3 +161,35 @@ describe("toTags", () => {
     expect(toTags(e)).toEqual(["meublé", "climatisé", "parking", "gardien"]);
   });
 });
+
+describe("annonces écrites en lettres stylées et sources de confiance", () => {
+  const STYLED = "🇬🇦 𝗔̀ 𝗟𝗢𝗨𝗘𝗥 — 𝗩𝗜𝗟𝗟𝗔 𝗗𝗨𝗣𝗟𝗘𝗫 𝗗𝗘 𝟰 𝗖𝗛𝗔𝗠𝗕𝗥𝗘𝗦 𝗢𝗞𝗔𝗟𝗔 — 𝗖𝗜𝗧𝗘́ 𝗕𝗚𝗗\nLoyer : 1 300 000 F";
+
+  it("retrouve dans un titre en capitales stylées l'extrait recopié en lettres simples", () => {
+    const e = sanitizeExtraction(
+      { est_immobilier: true, transaction: "location", type: "villa", quartier: "Okala", extraits: { immobilier: "À LOUER — VILLA DUPLEX DE 4 CHAMBRES", quartier: "OKALA" } },
+      STYLED
+    );
+    expect(e.est_immobilier).toBe(true);
+    expect(e.quartier).toBe("Okala");
+    expect(e.rejets).toEqual([]);
+  });
+
+  it("retrouve aussi l'extrait recopié tel quel, en lettres stylées", () => {
+    const e = sanitizeExtraction({ est_immobilier: true, transaction: "location", extraits: { immobilier: "𝗩𝗜𝗟𝗟𝗔 𝗗𝗨𝗣𝗟𝗘𝗫 𝗗𝗘 𝟰 𝗖𝗛𝗔𝗠𝗕𝗥𝗘𝗦" } }, STYLED);
+    expect(e.est_immobilier).toBe(true);
+  });
+
+  it("tient pour immobilière une publication d'une source de confiance, même sans preuve", () => {
+    const text = "#magnifique #pourtoi ♬ son original";
+    expect(sanitizeExtraction({ est_immobilier: false }, text).est_immobilier).toBe(false);
+    const trusted = sanitizeExtraction({ est_immobilier: false }, text, { trustedSource: true });
+    expect(trusted.est_immobilier).toBe(true);
+    expect(isListing(trusted)).toBe(true);
+  });
+
+  it("écarte toujours un bien hors du Gabon, même d'une source de confiance", () => {
+    const e = sanitizeExtraction({ est_immobilier: true, transaction: "vente" }, "Villa à vendre à Abidjan", { trustedSource: true });
+    expect(isListing(e)).toBe(false);
+  });
+});

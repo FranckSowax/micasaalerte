@@ -21,6 +21,13 @@ let lastHousekeeping = 0;
 /** Publications déjà connues : « compte:publication » → plus long texte vu pour elle. */
 const knownPosts = new Map<string, number>();
 
+/**
+ * Vidéos TikTok écartées comme non immobilières, déjà réanalysées depuis le démarrage du serveur.
+ * WHY: les comptes TikTok suivis ne publient que de l'immobilier ; celles rejetées avant cette règle
+ * sont réanalysées une fois, pas à chaque passage.
+ */
+const retriedRejected = new Set<string>();
+
 function rememberKnown(key: string, textLength: number) {
   if (knownPosts.size >= KNOWN_CACHE_MAX) knownPosts.clear();
   knownPosts.set(key, Math.max(textLength, knownPosts.get(key) ?? 0));
@@ -88,10 +95,11 @@ async function handleCron(request: Request) {
     .select("id, user_id, profile_id, profile_name, profiles!inner(kimi_api_key)")
     .eq("is_active", true);
 
-  const { data: tiktokRows } = await client
+  // Tous les comptes TikTok, y compris désactivés : un compte désactivé à la main n'est pas réinscrit.
+  const { data: allTiktokRows } = await client
     .from("tiktok_accounts")
-    .select("id, user_id, tiktok_handle, profiles!inner(kimi_api_key)")
-    .eq("is_active", true);
+    .select("id, user_id, tiktok_handle, is_active, profiles!inner(kimi_api_key)");
+  const tiktokRows = (allTiktokRows || []).filter((t) => t.is_active);
 
   // Une même source peut être suivie par plusieurs comptes.
   // Clé : « group:<id> », « profile:<id ou nom d'utilisateur> » ou « tiktok:<nom du compte> », en minuscules.
@@ -125,6 +133,44 @@ async function handleCron(request: Request) {
     tiktokRegistered.add(handle);
     addSource(`tiktok:${handle}`, { id: t.id, userId: t.user_id, name: `@${handle}`, aiKey: t.profiles?.kimi_api_key ?? null });
   }
+
+  // Inscription automatique des comptes TikTok présents dans les flux mais absents de l'application.
+  // WHY: le bundle rss.app est composé à la main, uniquement de comptes d'agents ; un compte ajouté au
+  // bundle sans être saisi dans l'application voyait toutes ses vidéos ignorées. Il est inscrit pour
+  // l'agent qui suit déjà les autres comptes TikTok — seulement s'il n'y en a qu'un, sinon on ne sait
+  // pas à qui le rattacher. Un compte désactivé à la main n'est jamais réinscrit.
+  const disabledTiktok = new Set<string>();
+  for (const t of (allTiktokRows || []) as unknown as { tiktok_handle: string; is_active: boolean }[]) {
+    if (!t.is_active) disabledTiktok.add(tiktokHandle(t.tiktok_handle));
+  }
+  const tiktokOwners = new Map<string, string | null>();
+  for (const [key, rows] of Array.from(sources.entries())) {
+    if (key.startsWith("tiktok:")) for (const row of rows) tiktokOwners.set(row.userId, row.aiKey);
+  }
+  const autoOwner = tiktokOwners.size === 1 ? Array.from(tiktokOwners.entries())[0] : null;
+  const autoRegistered: string[] = [];
+  const registerTiktok = async (rawHandle: string): Promise<SourceRow[] | undefined> => {
+    const handle = tiktokHandle(rawHandle);
+    if (!autoOwner || !handle || disabledTiktok.has(handle)) return undefined;
+    const [userId, aiKey] = autoOwner;
+    const { data, error } = await client
+      .from("tiktok_accounts")
+      .insert({ user_id: userId, tiktok_handle: handle, tiktok_url: `https://www.tiktok.com/@${handle}` })
+      .select("id")
+      .single();
+    if (error || !data) {
+      // Échec : on n'y revient pas à chaque vidéo du passage.
+      disabledTiktok.add(handle);
+      console.error(`[rss] tiktok inscription de @${handle} impossible : ${error?.message ?? "erreur"}`);
+      return undefined;
+    }
+    const row: SourceRow = { id: data.id as string, userId, name: `@${handle}`, aiKey };
+    addSource(`tiktok:${handle}`, row);
+    tiktokRegistered.add(handle);
+    autoRegistered.push(handle);
+    console.log(`[rss] tiktok compte @${handle} inscrit automatiquement`);
+    return [row];
+  };
 
   const unknownSources: Record<string, number> = {};
   const touchedAgents = new Set<string>();
@@ -181,7 +227,8 @@ async function handleCron(request: Request) {
         const handle = post.sourceId.toLowerCase();
         tiktokInFeeds[handle] = (tiktokInFeeds[handle] || 0) + 1;
       }
-      const owners = sources.get(sourceKey);
+      let owners = sources.get(sourceKey);
+      if (!owners?.length && post.kind === "tiktok") owners = await registerTiktok(post.sourceId);
       if (!owners?.length) {
         // Pour un profil, on ajoute le nom de l'auteur : c'est lui qu'il faut enregistrer comme agent.
         const label = post.kind === "profile" ? `${sourceKey} (${post.author || "?"})` : sourceKey;
@@ -235,6 +282,7 @@ async function handleCron(request: Request) {
           continue;
         }
 
+        let tiktokDetail = "";
         const input: Parameters<typeof ingestPost>[1] = {
           userId: source.userId,
           sourceType: post.kind,
@@ -248,6 +296,11 @@ async function handleCron(request: Request) {
           images: post.images,
           publishedAt: post.publishedAt,
           legacyAiKey: source.aiKey,
+          // Vidéo TikTok écartée autrefois comme non immobilière : réanalysée une fois.
+          retryRejected: post.kind === "tiktok" && !retriedRejected.has(knownKey),
+          onDetail: (detail) => {
+            if (post.kind === "tiktok") tiktokDetail = detail;
+          },
           onFirstSeen: () => {
             if (!oldestChecked) oldestWasNew = true;
           },
@@ -266,6 +319,12 @@ async function handleCron(request: Request) {
         };
         const status = await ingestPost(client, input, dedupe);
         countTiktok(post, status);
+        if (post.kind === "tiktok") {
+          if (retriedRejected.size >= KNOWN_CACHE_MAX) retriedRejected.clear();
+          retriedRejected.add(knownKey);
+          // Une ligne par vidéo traitée (hors « déjà connue ») : dit ce qu'elle est devenue et pourquoi.
+          if (status !== "known") console.log(`[rss] tiktok video ${source.name} ${post.postId} → ${status}${tiktokDetail ? ` (${tiktokDetail})` : ""}`);
+        }
 
         // Relecture ponctuelle (?reread=on) des images TikTok vues avant la lecture des images.
         if (reread && status === "known" && post.kind === "tiktok") {
@@ -354,7 +413,7 @@ async function handleCron(request: Request) {
   console.log(`[rss] tiktok ${JSON.stringify({ comptes: tiktokRegistered.size, videosParCompte: tiktokInFeeds, comptesNonEnregistres: unknownTiktok, devenir: tiktokOutcomes })}`);
 
   return NextResponse.json({ success: true, housekeeping, onlinePayments, cachedKnown: knownPosts.size, ...stats, reprocessed, photos, verify, feeds, shapes, unknownSources, aiErrorMessages,
-    tiktok: { registered: Array.from(tiktokRegistered).sort(), inFeeds: tiktokInFeeds, unknown: unknownTiktok, outcomes: tiktokOutcomes },
+    tiktok: { registered: Array.from(tiktokRegistered).sort(), autoRegistered, inFeeds: tiktokInFeeds, unknown: unknownTiktok, outcomes: tiktokOutcomes },
     ...(reread ? { reread: rereadStats } : {}),
   });
 }

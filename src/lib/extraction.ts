@@ -155,9 +155,12 @@ const SEUIL_CONFIANCE = 0.5;
 /** Minuscules, sans accents ni ponctuation superflue : sert à comparer extrait et source. */
 export function normalizeText(value: string): string {
   return value
-    .toLowerCase()
     // NFKD : décompose les accents ET ramène les lettres « stylées » (𝗔, 𝟯…) à leur forme simple.
+    // WHY: avant la mise en minuscules — une capitale stylée (𝗩𝗜𝗟𝗟𝗔) n'a pas de minuscule ; passée
+    // en minuscules d'abord, elle redevenait « VILLA » puis était effacée comme caractère inconnu.
+    // Les titres écrits ainsi disparaissaient, et l'annonce était écartée faute de preuve.
     .normalize("NFKD")
+    .toLowerCase()
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
@@ -186,8 +189,11 @@ function countOrNull(n: number | null): number | null {
  *
  * @example
  * sanitizeExtraction({ est_immobilier: true, prix: 150000, extraits: { prix: "150k" } }, "Studio 150k Okala")
+ *
+ * @param options.trustedSource  la source ne publie que de l'immobilier (compte TikTok d'agent suivi) :
+ *                               la publication est tenue pour immobilière sans preuve par extrait.
  */
-export function sanitizeExtraction(raw: unknown, source: string): Extraction {
+export function sanitizeExtraction(raw: unknown, source: string, options: { trustedSource?: boolean } = {}): Extraction {
   const parsed = RawExtractionSchema.parse(raw && typeof raw === "object" ? raw : {});
   const haystack = ` ${normalizeText(source)} `;
   const proven = (extrait: string | null | undefined): boolean => {
@@ -226,9 +232,12 @@ export function sanitizeExtraction(raw: unknown, source: string): Extraction {
   }
 
   // Une publication n'est de l'immobilier que si un passage de son propre texte le montre.
-  const estImmobilier = parsed.est_immobilier && proven(parsed.extraits.immobilier);
+  // WHY: exception pour une source de confiance — un compte TikTok d'agent ne publie que des biens,
+  // souvent avec une légende de mots-dièse que le modèle ne sait pas classer.
+  const immobilierProuve = parsed.est_immobilier && proven(parsed.extraits.immobilier);
+  const estImmobilier = immobilierProuve || options.trustedSource === true;
   if (parsed.est_immobilier && !estImmobilier) rejets.push("immobilier");
-  if (estImmobilier) extraits.immobilier = parsed.extraits.immobilier as string;
+  if (immobilierProuve) extraits.immobilier = parsed.extraits.immobilier as string;
 
   const horsGabon =
     (parsed.hors_gabon && proven(parsed.extraits.hors_gabon)) ||

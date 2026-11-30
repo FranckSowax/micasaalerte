@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AIExtractionResult } from "./ai";
 
 // L'IA est simulée : on compte ses appels et on choisit ce qu'elle « extrait ».
-const analyze = vi.fn<(text: string) => Promise<AIExtractionResult>>();
+const analyze = vi.fn<(text: string, options?: unknown) => Promise<AIExtractionResult>>();
 const readImages = vi.fn<(urls: string[]) => Promise<string>>();
-vi.mock("./ai", () => ({ analyzePost: (text: string) => analyze(text), readImageText: (urls: string[]) => readImages(urls) }));
+vi.mock("./ai", () => ({ analyzePost: (text: string, _key?: unknown, options?: unknown) => analyze(text, options), readImageText: (urls: string[]) => readImages(urls) }));
 
 import { DedupeIndex, ingestPost, mergeExistingDuplicates, rereadTiktokImages, type IngestInput } from "./ingest";
 
@@ -283,6 +283,22 @@ describe("ingestPost : texte écrit sur les images TikTok", () => {
     expect(await ingestPost(client, tiktok(), index)).toBe("ai_error");
     expect(tables.raw_posts[0]).toMatchObject({ ai_status: "error" });
     expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("signale à l'analyse qu'un compte TikTok est une source de confiance, pas un groupe Facebook", async () => {
+    readImages.mockResolvedValue("");
+    await ingestPost(client, tiktok(), index);
+    expect(analyze.mock.calls[0][1]).toEqual({ trustedSource: true });
+    await ingestPost(client, post({ postId: "fb_77", text: "Studio à louer à Okala, 150 000 F par mois, 077 00 00 01" }), index);
+    expect(analyze.mock.calls[1][1]).toEqual({ trustedSource: false });
+  });
+
+  it("réanalyse sur demande une vidéo écartée autrefois comme non immobilière", async () => {
+    readImages.mockResolvedValue("");
+    tables.raw_posts.push({ id: "r9", user_id: "u1", fb_post_id: "tiktok_1", ai_status: "not_real_estate", raw_text: "#immobilier #libreville" });
+    expect(await ingestPost(client, tiktok(), index)).toBe("known");
+    expect(await ingestPost(client, tiktok({ retryRejected: true }), index)).toBe("new_annonce");
+    expect(tables.annonces).toHaveLength(1);
   });
 
   it("ne lit pas les images des publications Facebook", async () => {

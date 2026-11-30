@@ -124,8 +124,9 @@ function globalConfidence(e: Extraction): number {
  * tout comme une publication où l'auteur cherche un bien (`details.transaction` à "recherche").
  * @example
  * const fiche = await analyzePost("Studio meublé 150k à Okala, 077 12 34 56");
+ * @param options.trustedSource source qui ne publie que de l'immobilier (compte TikTok d'agent)
  */
-export async function analyzePost(text: string, apiKey?: string | null): Promise<AIExtractionResult> {
+export async function analyzePost(text: string, apiKey?: string | null, options: { trustedSource?: boolean } = {}): Promise<AIExtractionResult> {
   const { client, model, jsonMode, reasoningBudget, extraBody } = getAIProvider(apiKey);
 
   const response = await client.chat.completions.create({
@@ -149,7 +150,7 @@ export async function analyzePost(text: string, apiKey?: string | null): Promise
     throw new Error(`Pas de réponse de l'IA (${reason})`);
   }
 
-  const e = sanitizeExtraction(JSON.parse(extractJson(content)), text);
+  const e = sanitizeExtraction(JSON.parse(extractJson(content)), text, options);
 
   return {
     // Périmètre actuel : offres situées au Gabon ; les recherches de biens sont exclues.
