@@ -17,8 +17,8 @@ function Chip({ icon, children, tone = "outline" }: { icon?: ReactNode; children
     outline: "border border-input bg-background text-foreground",
     primary: "bg-primary text-primary-foreground",
     amber: "bg-amber-400 text-black border border-amber-500",
-    green: "bg-green-600 text-white",
-    red: "bg-red-600 text-white",
+    green: "bg-[#2E7D32] text-white rounded-full",
+    red: "bg-[#C62828] text-white rounded-full",
     trial: "bg-amber-500 text-black rounded-full px-3 py-1 text-xs",
     olive: "bg-[#4A6741] text-[#FAF8F5] rounded-full",
     dark: "bg-[#2D2420] text-[#FAF8F5] rounded-full",
@@ -77,8 +77,8 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
         <Line chip={<Chip tone="olive" icon={<MessageCircle className={icon} />}>Demander une visite</Chip>}>
           Le message WhatsApp est déjà écrit : vous n&apos;avez qu&apos;à l&apos;envoyer. Prix absent ? Le bouton propose de le demander. À votre retour, on vous demande où vous en êtes.
         </Line>
-        <Line chip={<Chip tone="olive" icon={<Heart className={icon} />}>Ça m&apos;intéresse</Chip>}>L&apos;annonce passe dans « Mes annonces ».</Line>
-        <Line chip={<Chip icon={<X className={icon} />}>Pas pour moi</Chip>}>
+        <Line chip={<Chip tone="green" icon={<Heart className={icon} />}>Ça m&apos;intéresse</Chip>}>L&apos;annonce passe dans « Mes annonces ».</Line>
+        <Line chip={<Chip tone="red" icon={<X className={icon} />}>Pas pour moi</Chip>}>
           Dites pourquoi (le prix, le quartier, le type de bien…) : <b>la sélection apprend de vos réponses</b>. « Annuler » la remet en place.
         </Line>
         <Line chip={<Chip icon={<Flag className={icon} />}>C&apos;est une arnaque</Chip>}>Dans « Pas pour moi ». Après 5 signalements, l&apos;annonce est retirée pour tous.</Line>

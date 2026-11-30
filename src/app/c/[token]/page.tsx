@@ -1189,7 +1189,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                             <button
                               type="button"
                               aria-pressed={a.status === "kept"}
-                              className={`${CHOICE_BASE} ${a.status === "kept" ? "bg-[#4A6741] text-[#FAF8F5] hover:bg-[#3A5533]" : "bg-[#E5ECDF] text-[#3E5937] hover:bg-[#D8E3D0]"}`}
+                              className={`${CHOICE_BASE} text-white ${a.status === "kept" ? "bg-[#1B5E20] ring-2 ring-[#1B5E20] ring-offset-2 ring-offset-[#FAF8F5] hover:bg-[#164D1A]" : "bg-[#2E7D32] hover:bg-[#256428]"}`}
                               onClick={() => (a.status === "kept" ? act(a.id, "reset") : act(a.id, "keep", "pertinente"))}
                               disabled={busy === a.id}
                             >
@@ -1209,7 +1209,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                               <button
                                 type="button"
                                 aria-pressed={false}
-                                className={`${CHOICE_BASE} border border-[#E1DCD5] text-[#6B615B] hover:bg-[#F0EFED]`}
+                                className={`${CHOICE_BASE} bg-[#C62828] text-white hover:bg-[#A31F1F]`}
                                 onClick={() => setReasonFor(a.id)}
                                 disabled={busy === a.id}
                               >
