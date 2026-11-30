@@ -386,7 +386,7 @@ export function SubscriptionPanel(props: { conversationId: string; client: Threa
               {props.plans.map((p) => <option key={p.id} value={p.id}>{p.label} — {formatPrice(p.price)}</option>)}
             </select>
             <Button size="sm" variant="outline" disabled={!!busy} onClick={() => window.confirm(`Activer ${chosen.days} jour${chosen.days > 1 ? "s" : ""} d'accès (${formatPrice(chosen.price)}) ? Le client reçoit la confirmation sur WhatsApp.`) && call("activate", demandUrl, { action: "activate", plan }, "Accès activé : client prévenu.")}>
-              {busy === "activate" ? "Activation…" : "Activer"}
+              {busy === "activate" ? "Activation…" : "Activer à la main"}
             </Button>
           </div>
         </div>

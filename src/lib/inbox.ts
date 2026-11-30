@@ -374,7 +374,7 @@ export type ClientStage = "inconnu" | "a_activer" | "paiement_en_attente" | "ess
 
 export const STAGE_LABEL: Record<ClientStage, string> = {
   inconnu: "Sans alerte",
-  a_activer: "À activer",
+  a_activer: "Pas encore payé",
   paiement_en_attente: "Paiement à vérifier",
   essai: "Essai",
   abonne: "Abonné",

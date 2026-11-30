@@ -266,7 +266,7 @@ export default function ClientsPage() {
                       <Badge variant={d.is_active ? "default" : "secondary"}>{d.is_active ? "Actif" : "Inactif"}</Badge>
                       <Badge className={sourceLabels[d.source]?.color || ""}>{sourceLabels[d.source]?.label || d.source}</Badge>
                       <Badge className={sub.status === "expired" ? "bg-red-500/20 text-red-400" : sub.status === "trial" ? "bg-amber-500/20 text-amber-400" : "bg-green-500/20 text-green-400"}>
-                        {sub.status === "trial" ? "Essai" : sub.status === "active" ? "Abonné" : neverActivated(d) ? "À activer" : "Expiré"}
+                        {sub.status === "trial" ? "Essai" : sub.status === "active" ? "Abonné" : neverActivated(d) ? "Pas encore payé" : "Expiré"}
                         {sub.endsAt ? ` · ${sub.status === "expired" ? "depuis le" : "jusqu'au"} ${formatDate(sub.endsAt)}` : ""}
                       </Badge>
                     </div>
@@ -310,7 +310,7 @@ export default function ClientsPage() {
                     )}
                     <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" disabled={acting === d.id} onClick={() => handleSubscription(d.id, "activate")}>
                       {acting === d.id ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <CheckCircle2 className="h-4 w-4 mr-1" />}
-                      {payment ? "Valider le paiement" : "Activer"}
+                      {payment ? "Valider le paiement" : "Activer à la main"}
                     </Button>
                     {payment && (
                       <Button variant="outline" size="sm" disabled={acting === d.id} onClick={() => handleSubscription(d.id, "reject")}>
