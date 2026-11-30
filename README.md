@@ -248,7 +248,7 @@ Cote serveur WAHA :
 
 - `WAHA_API_KEY` : meme valeur que dans l application.
 - `WHATSAPP_HOOK_URL=https://votre-app.up.railway.app/api/webhook/waha`
-- `WHATSAPP_HOOK_EVENTS=message`
+- `WHATSAPP_HOOK_EVENTS=message.any,message.ack` (onglet Messagerie : `message.any` apporte aussi les réponses envoyées depuis le téléphone, `message.ack` les coches ; avec `message` seul, la messagerie ne voit que les messages reçus)
 - `WHATSAPP_HOOK_HMAC_KEY` : meme valeur que `WAHA_WEBHOOK_HMAC_KEY`.
 - Un volume persistant pour les sessions, sinon le QR code est a rescanner a chaque redemarrage.
 

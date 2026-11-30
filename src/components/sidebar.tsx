@@ -26,6 +26,7 @@ import {
   Flag,
   Megaphone,
   Archive,
+  MessagesSquare,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ const navItems = [
   { href: "/admin/contributeurs", label: "Contributeurs", icon: UserCheck },
   { href: "/admin/tiktok", label: "TikTok", icon: Video },
   { href: "/admin/groupes/raw-posts", label: "Données brutes", icon: Database },
+  { href: "/admin/messagerie", label: "Messagerie", icon: MessagesSquare },
   { href: "/admin/clients", label: "Clients", icon: Users2 },
   { href: "/admin/paiements", label: "Paiements", icon: Wallet },
   { href: "/admin/verifications", label: "À vérifier", icon: ClipboardCheck },
@@ -75,6 +77,25 @@ export function Sidebar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
+  // Conversations qui attendent une réponse : affichées à côté de « Messagerie ».
+  const [openConversations, setOpenConversations] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      fetch("/api/inbox?only=counts", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!cancelled && data?.counts) setOpenConversations(data.counts.open ?? 0);
+        })
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [pathname]);
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.push("/login");
@@ -105,6 +126,11 @@ export function Sidebar() {
             >
               <item.icon className="h-5 w-5" />
               <span className="flex-1">{item.label}</span>
+              {item.href === "/admin/messagerie" && openConversations > 0 && (
+                <span className="rounded-full bg-green-600 px-2 py-0.5 text-xs font-bold text-white" aria-label={`${openConversations} conversation${openConversations > 1 ? "s" : ""} à répondre`}>
+                  {openConversations}
+                </span>
+              )}
               {item.href === "/admin/paiements" && pendingPayments > 0 && (
                 <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-black" aria-label={`${pendingPayments} paiement${pendingPayments > 1 ? "s" : ""} à vérifier`}>
                   {pendingPayments}

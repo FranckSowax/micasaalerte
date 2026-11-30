@@ -738,3 +738,57 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_subscription_payments_online_reference
     ON subscription_payments(reference) WHERE provider = 'portal';
 CREATE INDEX IF NOT EXISTS idx_subscription_payments_online
     ON subscription_payments(provider, status, created_at);
+
+-- ============================================================
+-- MESSAGERIE (onglet Messagerie : conversations WhatsApp privées suivies par l'équipe)
+-- Ces tables suivent le fil WhatsApp, elles ne le remplacent pas : effacées, les conversations
+-- existent toujours dans WhatsApp. Lues et écrites uniquement par le serveur (clé service) :
+-- RLS activée, aucune politique. Épingles et phrases rapides vivent dans wa_settings.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.wa_conversations (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  chat_id              text NOT NULL UNIQUE,          -- identifiant WhatsApp de la conversation
+  phone                text,                          -- numéro au format +241… (null si masqué)
+  name                 text,
+  status               text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'replied', 'closed')),
+  unread_count         integer NOT NULL DEFAULT 0,
+  assigned_to          text,                          -- identifiant de l'agent (pas de clé étrangère)
+  assigned_name        text,                          -- dénormalisé : la liste s'affiche sans jointure
+  assigned_at          timestamptz,
+  note                 text,                          -- note interne, jamais envoyée au client
+  closed_at            timestamptz,
+  bot_paused_until     timestamptz,                   -- le robot d'accueil se tait jusqu'à cette date
+  last_message_at      timestamptz,
+  last_message_preview text,
+  last_inbound_at      timestamptz,
+  last_outbound_at     timestamptz,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wa_conversations_status_last ON public.wa_conversations (status, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS wa_conversations_phone ON public.wa_conversations (phone);
+ALTER TABLE public.wa_conversations ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.wa_messages (
+  id              text PRIMARY KEY,                   -- identifiant du fournisseur : clé d'idempotence
+  conversation_id uuid NOT NULL REFERENCES public.wa_conversations(id) ON DELETE CASCADE,
+  chat_id         text NOT NULL,
+  from_me         boolean NOT NULL DEFAULT false,
+  type            text NOT NULL DEFAULT 'text',
+  text            text,
+  media_kind      text,                               -- image | video | audio | document | sticker
+  media_url       text,                               -- lien public (médias envoyés par l'équipe)
+  media_path      text,                               -- fichier reçu, dans le stockage privé « messagerie »
+  mimetype        text,
+  filename        text,
+  sender_name     text,
+  sent_by         text,                               -- identifiant de l'agent ; vide = téléphone ou automatique
+  automated       boolean NOT NULL DEFAULT false,     -- message envoyé par l'application (alerte, robot)
+  sent_at         timestamptz NOT NULL,               -- horodatage du fournisseur
+  status          text,                               -- pending | sent | delivered | read | played | failed
+  status_at       timestamptz,
+  context         jsonb,                              -- message cité
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wa_messages_conversation_sent ON public.wa_messages (conversation_id, sent_at);
+ALTER TABLE public.wa_messages ENABLE ROW LEVEL SECURITY;

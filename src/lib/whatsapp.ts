@@ -339,6 +339,8 @@ export async function sendWhatsAppMessage(
     log?: boolean;
     /** Photo publique (https) jointe au message, qui devient sa légende. */
     image?: string | null;
+    /** Personne de l'équipe qui envoie depuis la messagerie ; absent pour un message automatique. */
+    author?: { id: string; name: string } | null;
   } = {}
 ): Promise<{ success: boolean; messageId?: string; error?: string; /** Photo refusée : le texte est parti seul. */ imageError?: string }> {
   const config = getWahaConfig();
@@ -350,6 +352,7 @@ export async function sendWhatsAppMessage(
   const withImage = options.image ? await sendImage(config.session, chatId, options.image, message) : null;
   if (withImage?.success) {
     if (options.log !== false) await logSend(withImage);
+    await recordInThread(chatId, message, withImage, options.author, { url: options.image!, kind: "image" });
     return withImage;
   }
   // WHY: une photo refusée (lien mort, moteur WAHA sans envoi de média) ne doit jamais priver
@@ -357,7 +360,49 @@ export async function sendWhatsAppMessage(
   if (withImage) console.error("WhatsApp image send failed, falling back to text:", withImage.error);
   const result = await sendText(config.session, chatId, message);
   if (options.log !== false) await logSend(result);
+  if (result.success) await recordInThread(chatId, message, result, options.author);
   return withImage ? { ...result, imageError: withImage.error || "photo refusée" } : result;
+}
+
+/**
+ * Inscrit un message envoyé dans le fil de la messagerie (conversations privées seulement).
+ * WHY: sans cela, la personne suivante n'y verrait pas ce que le client a déjà reçu. Jamais bloquant.
+ */
+async function recordInThread(
+  chatId: string,
+  text: string,
+  sent: { messageId?: string },
+  author?: { id: string; name: string } | null,
+  media?: { url: string; kind: "image" | "video" | "document" }
+): Promise<void> {
+  try {
+    const { recordOutbound } = await import("./inbox-store");
+    await recordOutbound(chatId, text, sent, { author: author ?? null, media: media ?? null });
+  } catch {
+    // Suivi indicatif : on n'empêche pas l'envoi pour lui.
+  }
+}
+
+/**
+ * Envoie une vidéo (mp4) depuis la messagerie, avec sa légende. Les photos passent par
+ * `sendWhatsAppMessage(..., { image })`. Ne lève jamais.
+ *
+ * @example await sendWhatsAppVideo(chatId, "https://…/visite.mp4", "La visite en vidéo", author)
+ */
+export async function sendWhatsAppVideo(
+  recipient: string,
+  url: string,
+  caption: string,
+  author?: { id: string; name: string } | null
+): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  const config = getWahaConfig();
+  if (!config) return { success: false, error: "WAHA non configuré" };
+  const chatId = toChatId(recipient);
+  if (chatId.startsWith("@")) return { success: false, error: "Destinataire invalide" };
+  const result = await wahaSend("/api/sendVideo", { session: config.session, chatId, caption, file: { url, mimetype: "video/mp4", filename: "video.mp4" } });
+  await logSend(result);
+  if (result.success) await recordInThread(chatId, caption, result, author, { url, kind: "video" });
+  return result;
 }
 
 /** Clé de wa_settings où l'admin range la photo jointe aux messages « lien de l'espace ». */
@@ -400,7 +445,7 @@ function sendText(session: string, chatId: string, message: string): Promise<{ s
 }
 
 function sendImage(session: string, chatId: string, url: string, caption: string): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  const mimetype = /\.png(\?|$)/i.test(url) ? "image/png" : "image/jpeg";
+  const mimetype = /\.png(\?|$)/i.test(url) ? "image/png" : /\.webp(\?|$)/i.test(url) ? "image/webp" : "image/jpeg";
   return wahaSend("/api/sendImage", { session, chatId, caption, file: { url, mimetype } });
 }
 

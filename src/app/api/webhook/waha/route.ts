@@ -1,15 +1,19 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import { handleIncomingMessage } from "@/lib/chatbot";
 import { safeEqual } from "@/lib/cron-auth";
+import { parseWahaMessage, wahaAckStatus } from "@/lib/inbox";
+import { applyAck, botPaused, ingestMessage } from "@/lib/inbox-store";
 import { getWahaSession, wahaFetch } from "@/lib/whatsapp";
 import { NextResponse } from "next/server";
 import { createHmac } from "crypto";
 
-// Webhook entrant WAHA : messages WhatsApp reçus → chatbot.
-// À déclarer côté WAHA avec l'événement `message` et une clé HMAC :
+// Webhook entrant WAHA : messages WhatsApp → messagerie de l'équipe, puis robot d'accueil.
+// À déclarer côté WAHA avec une clé HMAC :
 //   WHATSAPP_HOOK_URL=https://<app>/api/webhook/waha
-//   WHATSAPP_HOOK_EVENTS=message
+//   WHATSAPP_HOOK_EVENTS=message.any,message.ack
 //   WHATSAPP_HOOK_HMAC_KEY=<même valeur que WAHA_WEBHOOK_HMAC_KEY ici>
+// `message.any` apporte aussi les messages envoyés depuis le téléphone, `message.ack` les coches.
+// Avec le seul événement `message` (ancien réglage), la messagerie ne voit que les messages reçus.
 
 export const dynamic = "force-dynamic";
 
@@ -101,19 +105,45 @@ export async function POST(request: Request) {
   }
 
   // Tout ce qui suit répond 200 : un événement ignoré ne doit pas être renvoyé par WAHA.
-  if (event.event !== "message") return new Response("OK");
   if (event.session !== getWahaSession()) return new Response("OK");
-
   const payload = (event.payload ?? {}) as Record<string, unknown>;
+
+  // Accusés de réception de nos messages (les coches).
+  if (event.event === "message.ack") {
+    const status = wahaAckStatus(payload.ackName, payload.ack);
+    if (status && typeof payload.id === "string") await applyAck(createServiceClient(), payload.id, status);
+    return new Response("OK");
+  }
+  if (event.event !== "message" && event.event !== "message.any") return new Response("OK");
+
   const from = typeof payload.from === "string" ? payload.from : "";
   const text = typeof payload.body === "string" ? payload.body.trim() : "";
   const messageId = typeof payload.id === "string" ? payload.id : "";
+  const fromMe = payload.fromMe === true;
 
-  if (payload.fromMe === true || !from || !text) return new Response("OK");
-  if (messageId && alreadySeen(messageId)) return new Response("OK");
+  // Messagerie : toute conversation privée, dans les deux sens. Une erreur ici ne doit jamais
+  // empêcher le robot de répondre ni faire renvoyer l'événement.
+  let tracked: Awaited<ReturnType<typeof ingestMessage>> = null;
+  let phone: string | null = null;
+  try {
+    const parsed = parseWahaMessage(payload);
+    if (parsed) {
+      if (!fromMe && from) phone = await resolvePhone(getWahaSession(), from);
+      tracked = await ingestMessage(createServiceClient(), parsed, { phone });
+    }
+  } catch (error) {
+    console.error("Webhook WAHA inbox error:", error);
+  }
+
+  if (fromMe || !from || !text) return new Response("OK");
+  // Déjà traité : la base le sait (événements `message` et `message.any` reçus tous les deux, ou
+  // renvoi de WAHA) ; sans les tables de la messagerie, la mémoire du processus prend le relais.
+  if (tracked ? !tracked.inserted : messageId && alreadySeen(messageId)) return new Response("OK");
+  // Une personne de l'équipe a répondu dans cette conversation : le robot se tait.
+  if (botPaused(tracked?.conversation)) return new Response("OK");
 
   try {
-    const phone = await resolvePhone(getWahaSession(), from);
+    phone = phone ?? (await resolvePhone(getWahaSession(), from));
     if (!phone) return new Response("OK");
 
     const ownerId = await resolveOwnerId();
