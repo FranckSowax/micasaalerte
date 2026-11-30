@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { MAX_MEDIA_ITEMS, MEDIA_CAPTION_MAX, mediaKindFromUrl, type MediaItem } from "@/lib/diffusion";
 import { diffusionInstalled, readMedia, saveMedia } from "@/lib/diffusion-runner";
-import { PHOTO_BUCKET } from "@/lib/photos";
 
 // Médiathèque de la diffusion, partagée par toutes les campagnes (60 éléments au plus).
 // POST multipart : téléverse une photo (≤ 10 Mo) ou une vidéo mp4 (≤ 50 Mo) dans le stockage public,
@@ -11,6 +10,12 @@ import { PHOTO_BUCKET } from "@/lib/photos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
+
+// WHY: dossier de stockage propre à la médiathèque. Celui des photos d'annonces (« annonces ») refuse
+// tout fichier de plus de 6 Mo : une vidéo de 8 Mo y était rejetée (« The object exceeded the
+// maximum allowed size »). Les médias déjà téléversés dans l'ancien dossier gardent leur lien.
+const MEDIA_BUCKET = "diffusion";
+let bucketReady = false;
 
 const MAX_IMAGE = 10 * 1024 * 1024;
 const MAX_VIDEO = 50 * 1024 * 1024;
@@ -20,6 +25,16 @@ const TYPES: Record<string, { ext: string; kind: "image" | "video" }> = {
   "image/webp": { ext: "webp", kind: "image" },
   "video/mp4": { ext: "mp4", kind: "video" },
 };
+
+/** Crée le dossier de stockage s'il manque, et remet sa limite à 50 Mo. */
+async function ensureBucket(service: ReturnType<typeof createServiceClient>): Promise<void> {
+  if (bucketReady) return;
+  const options = { public: true, fileSizeLimit: MAX_VIDEO, allowedMimeTypes: Object.keys(TYPES) };
+  // L'erreur « already exists » est attendue ; la mise à jour aligne alors la limite.
+  const { error } = await service.storage.createBucket(MEDIA_BUCKET, options);
+  if (error) await service.storage.updateBucket(MEDIA_BUCKET, options);
+  bucketReady = true;
+}
 
 async function guard() {
   const supabase = await createClient();
@@ -56,10 +71,19 @@ export async function POST(request: Request) {
     if (file.size > (meta.kind === "video" ? MAX_VIDEO : MAX_IMAGE)) {
       return NextResponse.json({ error: meta.kind === "video" ? "Vidéo trop lourde (50 Mo au plus)." : "Photo trop lourde (10 Mo au plus)." }, { status: 400 });
     }
-    const path = `diffusion/${randomUUID()}.${meta.ext}`;
-    const { error } = await service.storage.from(PHOTO_BUCKET).upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false });
-    if (error) return NextResponse.json({ error: `Téléversement impossible : ${error.message}` }, { status: 500 });
-    url = service.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+    await ensureBucket(service);
+    const path = `${randomUUID()}.${meta.ext}`;
+    const { error } = await service.storage.from(MEDIA_BUCKET).upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false });
+    if (error) {
+      // Limite du projet Supabase lui-même (réglage Storage), plus basse que celle du dossier.
+      const tooBig = /maximum allowed size/i.test(error.message);
+      const mb = (file.size / 1024 / 1024).toFixed(1);
+      return NextResponse.json(
+        { error: tooBig ? `Fichier de ${mb} Mo refusé par le stockage : relevez la limite « Upload file size limit » du projet Supabase (Storage → Settings).` : `Téléversement impossible : ${error.message}` },
+        { status: tooBig ? 413 : 500 }
+      );
+    }
+    url = service.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl;
     kind = meta.kind;
     title = String(form.get("title") || "");
     caption = String(form.get("caption") || "");
