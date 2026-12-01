@@ -355,19 +355,67 @@ export async function sendWhatsAppMessage(
   const chatId = toChatId(recipient, options);
   if (chatId.startsWith("@")) return { success: false, error: "Destinataire invalide" };
 
-  const withImage = options.image ? await sendImage(config.session, chatId, options.image, message) : null;
-  if (withImage?.success) {
-    if (options.log !== false) await logSend(withImage);
-    await recordInThread(chatId, message, withImage, options.author, { url: options.image!, kind: "image" });
-    return withImage;
+  let target = chatId;
+  let sent = await deliver(config.session, chatId, message, options.image);
+  // WHY: depuis le passage à 9 chiffres (2019), certains abonnés ont gardé WhatsApp sur l'ancien
+  // numéro (241 07…, 241 06…). Si WhatsApp ne connaît pas l'un, on essaie l'autre, une seule fois.
+  const alternate = !options.group && !sent.result.success && isNotOnWhatsApp(sent.result.error) ? alternateGabonChatId(chatId) : null;
+  if (alternate) {
+    const retry = await deliver(config.session, alternate, message, options.image);
+    if (retry.result.success || !isNotOnWhatsApp(retry.result.error)) {
+      sent = retry;
+      target = alternate;
+    }
   }
+
+  const { result, imageError, withImage } = sent;
+  if (options.log !== false) await logSend(result);
+  if (result.success) {
+    await recordInThread(target, message, result, options.author, withImage ? { url: options.image!, kind: "image" } : undefined);
+  }
+  return imageError ? { ...result, imageError } : result;
+}
+
+// Correspondance ancienne / nouvelle numérotation gabonaise (préfixes à 2 chiffres après 241).
+const GABON_PREFIX_SWAP: Record<string, string> = {
+  "77": "07", "07": "77",
+  "66": "06", "06": "66",
+  "62": "02", "02": "62",
+  "65": "05", "05": "65",
+  "74": "04", "04": "74",
+  "11": "01", "01": "11",
+};
+
+/**
+ * Le même numéro gabonais dans l'autre numérotation (avant / après 2019), ou null.
+ *
+ * @example alternateGabonChatId("24177123456@c.us") // "24107123456@c.us"
+ * @example alternateGabonChatId("24106123456@c.us") // "24166123456@c.us"
+ */
+export function alternateGabonChatId(chatId: string): string | null {
+  const match = /^241(\d{2})(\d{6})@c\.us$/.exec(chatId);
+  const swapped = match ? GABON_PREFIX_SWAP[match[1]] : undefined;
+  return match && swapped ? `241${swapped}${match[2]}@c.us` : null;
+}
+
+type SendResult = { success: boolean; messageId?: string; error?: string };
+
+/** Un envoi vers un identifiant : photo avec légende si possible, sinon texte seul. Ne journalise rien. */
+async function deliver(
+  session: string,
+  chatId: string,
+  message: string,
+  image?: string | null
+): Promise<{ result: SendResult; imageError?: string; withImage: boolean }> {
+  const withImage = image ? await sendImage(session, chatId, image, message) : null;
+  if (withImage?.success) return { result: withImage, withImage: true };
+  // Numéro inconnu de WhatsApp : le texte seul échouerait de la même façon.
+  if (withImage && isNotOnWhatsApp(withImage.error)) return { result: withImage, withImage: false };
   // WHY: une photo refusée (lien mort, moteur WAHA sans envoi de média) ne doit jamais priver
   // l'abonné de son lien : on renvoie alors le texte seul.
   if (withImage) console.error("WhatsApp image send failed, falling back to text:", withImage.error);
-  const result = await sendText(config.session, chatId, message);
-  if (options.log !== false) await logSend(result);
-  if (result.success) await recordInThread(chatId, message, result, options.author);
-  return withImage ? { ...result, imageError: withImage.error || "photo refusée" } : result;
+  const result = await sendText(session, chatId, message);
+  return withImage ? { result, imageError: withImage.error || "photo refusée", withImage: false } : { result, withImage: false };
 }
 
 /**
@@ -455,6 +503,16 @@ function sendImage(session: string, chatId: string, url: string, caption: string
   return wahaSend("/api/sendImage", { session, chatId, caption, file: { url, mimetype } });
 }
 
+/**
+ * L'échec d'envoi vient-il d'un numéro qui n'a pas de compte WhatsApp ?
+ * WHY: ce n'est pas une panne — réessayer ne servira à rien ; la personne doit corriger son numéro.
+ *
+ * @example isNotOnWhatsApp("WAHA 500 : 2 UNKNOWN: recipient is not on WhatsApp: no LID found") // true
+ */
+export function isNotOnWhatsApp(error: string | null | undefined): boolean {
+  return /not on whatsapp/i.test(error || "");
+}
+
 async function wahaSend(path: string, body: Record<string, unknown>): Promise<{ success: boolean; messageId?: string; error?: string }> {
   try {
     const response = await wahaFetch(path, {
@@ -466,7 +524,15 @@ async function wahaSend(path: string, body: Record<string, unknown>): Promise<{ 
 
     if (!response.ok) {
       const d = (data ?? {}) as Record<string, unknown>;
-      const detail = typeof d.message === "string" ? d.message : typeof d.error === "string" ? d.error : "";
+      const exception = (d.exception ?? {}) as Record<string, unknown>;
+      const detail =
+        typeof d.message === "string"
+          ? d.message
+          : typeof exception.message === "string"
+            ? exception.message
+            : typeof d.error === "string"
+              ? d.error
+              : "";
       return { success: false, error: `WAHA ${response.status}${detail ? ` : ${detail}` : ""}` };
     }
 

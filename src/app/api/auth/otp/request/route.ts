@@ -4,7 +4,7 @@ import { z } from "zod";
 import { formatLoginCodeMessage, generateCode, isValidPhone, normalizePhone, OTP_COOKIE, OTP_TTL_MS, sealChallenge } from "@/lib/login-otp";
 import { clientExists, findAgentByPhone, otpSecret } from "@/lib/login-otp-server";
 import { checkRateLimit, getClientIp } from "@/lib/request-limit";
-import { isWahaConfigured, sendWhatsAppMessage } from "@/lib/whatsapp";
+import { isNotOnWhatsApp, isWahaConfigured, sendWhatsAppMessage } from "@/lib/whatsapp";
 
 // Connexion, étape 1 : envoi d'un code à 6 chiffres sur WhatsApp.
 // Reçoivent un code : l'agent (numéro de ses Paramètres) et l'abonné déjà inscrit.
@@ -65,6 +65,15 @@ export async function POST(request: Request) {
     const sent = await sendWhatsAppMessage(phone, formatLoginCodeMessage(code));
     // WHY: on prévient plutôt que de laisser la personne attendre un code qui ne viendra pas ;
     // cela ne trahit l'existence du compte que pendant une panne de WhatsApp.
+    if (!sent.success && isNotOnWhatsApp(sent.error)) {
+      return NextResponse.json(
+        {
+          error: "Ce numéro n'a pas de compte WhatsApp. Vérifiez-le, ou saisissez le numéro sur lequel vous avez WhatsApp.",
+          code: "not_on_whatsapp",
+        },
+        { status: 422 }
+      );
+    }
     if (!sent.success) {
       return NextResponse.json({ error: "WhatsApp ne répond pas. Réessayez dans quelques minutes." }, { status: 502 });
     }
