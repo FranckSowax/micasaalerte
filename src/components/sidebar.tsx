@@ -46,6 +46,7 @@ const navItems = [
   { href: "/admin/paiements", label: "Paiements", icon: Wallet },
   { href: "/admin/verifications", label: "À vérifier", icon: ClipboardCheck },
   { href: "/admin/envois", label: "Envois", icon: Send },
+  { href: "/admin/relance", label: "Relance", icon: Send },
   { href: "/admin/avis", label: "Avis clients", icon: Flag },
   { href: "/admin/diffusion", label: "Diffusion", icon: Megaphone },
   { href: "/admin/whatsapp", label: "WhatsApp", icon: MessageSquare },
