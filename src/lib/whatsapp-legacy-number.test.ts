@@ -42,6 +42,22 @@ describe("ancien numéro WhatsApp gabonais", () => {
     expect(chats).toEqual(["24166123456@c.us", "24106123456@c.us"]);
   });
 
+  it("rapporte le frein de WhatsApp si l'ancien numéro n'a pas pu être vérifié", async () => {
+    const limited = { exception: { message: "2 UNKNOWN: failed to send usync query: info query returned status 429: rate-overlimit" } };
+    answers = [{ status: 500, body: NOT_ON_WHATSAPP }, { status: 500, body: limited }];
+    const result = await sendWhatsAppMessage("24177123456", "Votre code", { log: false });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("rate-overlimit");
+    expect(chats).toEqual(["24177123456@c.us", "24107123456@c.us"]);
+  });
+
+  it("n'essaie pas l'ancien numéro quand WhatsApp freine", async () => {
+    answers = [{ status: 500, body: { exception: { message: "info query returned status 429: rate-overlimit" } } }];
+    const result = await sendWhatsAppMessage("24177123456", "Votre code", { log: false });
+    expect(result.success).toBe(false);
+    expect(chats).toEqual(["24177123456@c.us"]);
+  });
+
   it("ne réessaie pas pour une autre panne", async () => {
     answers = [{ status: 500, body: { message: "session not ready" } }];
     const result = await sendWhatsAppMessage("24177123456", "Votre code", { log: false });

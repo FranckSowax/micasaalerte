@@ -72,7 +72,8 @@ export default function RelancePage() {
         <h1 className="text-2xl font-bold">Relance</h1>
         <p className="text-sm text-muted-foreground">
           Un message WhatsApp à des personnes qui n&apos;ont pas pu s&apos;inscrire. Si le numéro n&apos;a pas WhatsApp, l&apos;envoi essaie
-          l&apos;ancienne numérotation (241 07 / 241 06…). Trois envois par heure au plus.
+          l&apos;ancienne numérotation (241 07 / 241 06…). Dix personnes par envoi, 20 secondes entre chacune ; la relance
+          s&apos;arrête d&apos;elle-même si WhatsApp freine. Trois envois par heure au plus.
         </p>
       </div>
 
@@ -129,7 +130,7 @@ export default function RelancePage() {
           />
           <Button onClick={send} disabled={busy !== null || !upToDate || recipients.length === 0 || !message.trim()}>
             {busy === "send" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-            {busy === "send" ? "Envoi en cours…" : `Envoyer à ${recipients.length} personne${recipients.length > 1 ? "s" : ""}`}
+            {busy === "send" ? `Envoi en cours… (jusqu'à ${Math.ceil((recipients.length * 20) / 60)} min)` : `Envoyer à ${recipients.length} personne${recipients.length > 1 ? "s" : ""}`}
           </Button>
           {entries && !upToDate && <p className="text-sm text-muted-foreground">La liste a changé : vérifiez-la à nouveau avant d&apos;envoyer.</p>}
         </CardContent>

@@ -513,6 +513,17 @@ export function isNotOnWhatsApp(error: string | null | undefined): boolean {
   return /not on whatsapp/i.test(error || "");
 }
 
+/**
+ * WhatsApp freine-t-il les vérifications de numéros (trop de numéros inconnus d'un coup) ?
+ * WHY: insister à ce moment-là expose le numéro de Mi Casa à une suspension ; il faut s'arrêter
+ * et réessayer plus tard. La réponse ne dit rien sur l'existence du numéro.
+ *
+ * @example isWhatsAppRateLimited("WAHA 500 : … info query returned status 429: rate-overlimit") // true
+ */
+export function isWhatsAppRateLimited(error: string | null | undefined): boolean {
+  return /rate-overlimit|returned status 429/i.test(error || "");
+}
+
 async function wahaSend(path: string, body: Record<string, unknown>): Promise<{ success: boolean; messageId?: string; error?: string }> {
   try {
     const response = await wahaFetch(path, {

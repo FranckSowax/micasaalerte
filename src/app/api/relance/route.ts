@@ -7,13 +7,14 @@ import {
   RELANCE_MAX_RECIPIENTS,
   RELANCE_PAUSE_MS,
   relanceLookupVariants,
+  runRelance,
 } from "@/lib/relance";
 import { checkRateLimit } from "@/lib/request-limit";
 import { createServiceClient } from "@/lib/supabase/server";
-import { isNotOnWhatsApp, sendWhatsAppMessage } from "@/lib/whatsapp";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 // Relance ponctuelle (page Admin › Relance) : « check » montre la liste telle qu'elle partirait,
-// « send » envoie. Réservée au compte principal ; jamais à l'assistant connecté par clé.
+// « send » envoie (10 personnes, 20 s entre chacune). Réservée au compte principal ; jamais à l'assistant connecté par clé.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -51,14 +52,12 @@ export async function POST(request: Request) {
   const limit = checkRateLimit("relance-send", SENDS_PER_HOUR, 60 * 60_000);
   if (!limit.allowed) return NextResponse.json({ entries, error: `Trop d'envois : réessayez dans ${limit.retryAfterSeconds} s.` }, { status: 429 });
 
-  const results: { phone: string; ok: boolean; reason: string | null }[] = [];
-  for (let index = 0; index < recipients.length; index++) {
-    const entry = recipients[index];
-    if (index > 0) await new Promise((resolve) => setTimeout(resolve, RELANCE_PAUSE_MS));
-    // L'envoi essaie aussi l'ancienne numérotation si WhatsApp ne connaît pas le numéro.
-    const sent = await sendWhatsAppMessage(entry.phone, message, { author: { id: me.id, name: me.name } });
-    const reason = sent.success ? null : isNotOnWhatsApp(sent.error) ? "Pas de WhatsApp sur ce numéro, ni sur l'ancien" : "Envoi refusé par WhatsApp";
-    results.push({ phone: entry.phone, ok: sent.success, reason });
-  }
+  // L'envoi essaie aussi l'ancienne numérotation si WhatsApp ne connaît pas le numéro ; la
+  // relance s'arrête au premier frein de WhatsApp.
+  const results = await runRelance(
+    recipients.map((e) => e.phone),
+    (phone) => sendWhatsAppMessage(phone, message, { author: { id: me.id, name: me.name } }),
+    () => new Promise((resolve) => setTimeout(resolve, RELANCE_PAUSE_MS))
+  );
   return NextResponse.json({ entries, results });
 }

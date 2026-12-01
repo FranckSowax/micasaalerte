@@ -1,16 +1,19 @@
 import { isValidPhone, normalizePhone, phoneLookupVariants } from "./login-otp";
-import { alternateGabonChatId } from "./whatsapp";
+import { alternateGabonChatId, isNotOnWhatsApp, isWhatsAppRateLimited } from "./whatsapp";
 
 // Relance ponctuelle de personnes qui n'ont pas pu recevoir leur code (numéro refusé par WhatsApp).
 // WHY: envoi à de vrais clients — la liste est vérifiée avant tout envoi, plafonnée, sans doublon,
 // et les personnes déjà inscrites en sont retirées (elles sont activées depuis Clients).
 
 /** Destinataires au plus par envoi. */
-export const RELANCE_MAX_RECIPIENTS = 30;
+export const RELANCE_MAX_RECIPIENTS = 10;
 /** Longueur maximale du message. */
 export const RELANCE_MAX_MESSAGE = 1000;
-/** Pause entre deux envois, pour ne pas ressembler à un envoi de masse aux yeux de WhatsApp. */
-export const RELANCE_PAUSE_MS = 3000;
+/**
+ * Pause entre deux personnes. WHY: chaque numéro inconnu des contacts déclenche une vérification
+ * chez WhatsApp (deux avec l'ancienne numérotation), et WhatsApp les limite.
+ */
+export const RELANCE_PAUSE_MS = 20_000;
 
 export type RelanceStatus = "send" | "client" | "invalid" | "duplicate";
 
@@ -74,4 +77,46 @@ export function markClients(entries: RelanceEntry[], storedPhones: Set<string>):
 export function cleanRelanceMessage(message: unknown): string | null {
   const text = typeof message === "string" ? message.trim() : "";
   return text && text.length <= RELANCE_MAX_MESSAGE ? text : null;
+}
+
+export interface RelanceResult {
+  phone: string;
+  ok: boolean;
+  reason: string | null;
+}
+
+const REASON_NOT_ON_WHATSAPP = "Pas de WhatsApp sur ce numéro, ni sur l'ancien";
+const REASON_RATE_LIMITED = "WhatsApp freine les envois : réessayez dans quelques heures";
+const REASON_NOT_SENT = "Pas envoyé : relance arrêtée, WhatsApp freine";
+const REASON_REFUSED = "Envoi refusé par WhatsApp";
+
+/**
+ * Envoie le message à chaque destinataire, l'un après l'autre, et s'arrête au premier frein de
+ * WhatsApp : les suivants sont marqués « pas envoyé ».
+ * WHY: insister quand WhatsApp freine expose le numéro de Mi Casa à une suspension.
+ *
+ * @example await runRelance(phones, (phone) => sendWhatsAppMessage(phone, text), sleep)
+ */
+export async function runRelance(
+  phones: string[],
+  send: (phone: string) => Promise<{ success: boolean; error?: string }>,
+  pause: () => Promise<void>
+): Promise<RelanceResult[]> {
+  const results: RelanceResult[] = [];
+  for (let index = 0; index < phones.length; index++) {
+    const phone = phones[index];
+    if (index > 0) await pause();
+    const sent = await send(phone);
+    if (sent.success) {
+      results.push({ phone, ok: true, reason: null });
+      continue;
+    }
+    if (isWhatsAppRateLimited(sent.error)) {
+      results.push({ phone, ok: false, reason: REASON_RATE_LIMITED });
+      for (const rest of phones.slice(index + 1)) results.push({ phone: rest, ok: false, reason: REASON_NOT_SENT });
+      break;
+    }
+    results.push({ phone, ok: false, reason: isNotOnWhatsApp(sent.error) ? REASON_NOT_ON_WHATSAPP : REASON_REFUSED });
+  }
+  return results;
 }

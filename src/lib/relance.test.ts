@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRelanceMessage, markClients, parseRelanceNumbers, RELANCE_MAX_MESSAGE, relanceLookupVariants } from "./relance";
+import { cleanRelanceMessage, markClients, parseRelanceNumbers, RELANCE_MAX_MESSAGE, relanceLookupVariants, runRelance } from "./relance";
 
 describe("liste de relance", () => {
   it("normalise, retire le 0 après 241 et signale doublons et numéros invalides", () => {
@@ -26,5 +26,32 @@ describe("liste de relance", () => {
     expect(cleanRelanceMessage("   ")).toBeNull();
     expect(cleanRelanceMessage(42)).toBeNull();
     expect(cleanRelanceMessage("x".repeat(RELANCE_MAX_MESSAGE + 1))).toBeNull();
+  });
+});
+
+describe("envoi de la relance", () => {
+  const LIMITED = "WAHA 500 : 2 UNKNOWN: failed to send usync query: info query returned status 429: rate-overlimit";
+  const UNKNOWN = "WAHA 500 : 2 UNKNOWN: recipient is not on WhatsApp: no LID found";
+
+  it("s'arrête au premier frein de WhatsApp et n'envoie rien aux suivants", async () => {
+    const sent: string[] = [];
+    let pauses = 0;
+    const answers = [{ success: true }, { success: false, error: UNKNOWN }, { success: false, error: LIMITED }, { success: true }];
+    const results = await runRelance(
+      ["a", "b", "c", "d", "e"],
+      async (phone) => {
+        sent.push(phone);
+        return answers.shift() ?? { success: true };
+      },
+      async () => {
+        pauses++;
+      }
+    );
+    expect(sent).toEqual(["a", "b", "c"]);
+    expect(pauses).toBe(2);
+    expect(results.map((r) => [r.phone, r.ok])).toEqual([["a", true], ["b", false], ["c", false], ["d", false], ["e", false]]);
+    expect(results[1].reason).toContain("Pas de WhatsApp");
+    expect(results[2].reason).toContain("freine");
+    expect(results[3].reason).toContain("Pas envoyé");
   });
 });
