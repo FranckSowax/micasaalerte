@@ -1,7 +1,7 @@
 import { createHmac } from "crypto";
 import { generateAccessToken } from "@/lib/client-access";
 import { createServiceClient } from "@/lib/supabase/server";
-import { normalizePhone } from "./login-otp";
+import { normalizePhone, phoneLookupVariants } from "./login-otp";
 
 // Partie serveur de la connexion par code WhatsApp : secret de signature, recherche de l'agent
 // (administration) et de l'abonné (espace client).
@@ -56,7 +56,7 @@ async function latestDemandId(phone: string): Promise<string | null> {
   const { data } = await service
     .from("client_demands")
     .select("id")
-    .in("client_phone", [phone, `+${phone}`])
+    .in("client_phone", phoneLookupVariants(phone))
     .order("created_at", { ascending: false })
     .limit(1);
   return (data?.[0]?.id as string | undefined) ?? null;

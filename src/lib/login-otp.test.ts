@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCode, generateCode, isValidPhone, normalizePhone, OTP_TTL_MS, readChallenge, sealChallenge } from "./login-otp";
+import { checkCode, generateCode, isValidPhone, normalizePhone, phoneLookupVariants, OTP_TTL_MS, readChallenge, sealChallenge } from "./login-otp";
 
 const SECRET = "secret-de-test";
 const NOW = Date.parse("2026-11-15T12:00:00Z");
@@ -10,6 +10,19 @@ describe("numéro de connexion", () => {
     expect(normalizePhone("00241-77-12-34-56")).toBe("24177123456");
     expect(isValidPhone("24177123456")).toBe(true);
     expect(isValidPhone("123")).toBe(false);
+  });
+
+  it("retire le 0 national gardé après l'indicatif gabonais", () => {
+    expect(normalizePhone("+241 077 12 34 56")).toBe("24177123456");
+    expect(normalizePhone("00241077123456")).toBe("24177123456");
+    // Un numéro étranger ou d'une autre longueur n'est pas touché.
+    expect(normalizePhone("+33 6 12 34 56 78")).toBe("33612345678");
+    expect(normalizePhone("2410771234")).toBe("2410771234");
+  });
+
+  it("retrouve un abonné enregistré avec l'ancienne écriture", () => {
+    expect(phoneLookupVariants("24177123456")).toEqual(["24177123456", "+24177123456", "241077123456", "+241077123456"]);
+    expect(phoneLookupVariants("33612345678")).toEqual(["33612345678", "+33612345678"]);
   });
 });
 

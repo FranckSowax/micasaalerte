@@ -3,7 +3,7 @@ import { fetchAllowedAgentIds } from "@/lib/agent-access";
 import { checkRateLimit, getClientIp } from "@/lib/request-limit";
 import { BUDGET_ISSUE, budgetIsCoherent, CRITERIA_FIELD_MESSAGES, criteriaShape, criteriaToRow } from "@/lib/demand-schema";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
-import { checkCode, normalizePhone, OTP_COOKIE, OTP_MAX_ATTEMPTS, OTP_TTL_MS, readChallenge } from "@/lib/login-otp";
+import { checkCode, normalizePhone, phoneLookupVariants, OTP_COOKIE, OTP_MAX_ATTEMPTS, OTP_TTL_MS, readChallenge } from "@/lib/login-otp";
 import { otpSecret } from "@/lib/login-otp-server";
 import { pickForDemand } from "@/lib/selection";
 import { newDemandAccess, planOffer, SUBSCRIPTION_PLANS } from "@/lib/subscription";
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
   const { data: existingRows } = await supabase
     .from("client_demands")
     .select("id")
-    .in("client_phone", [input.client_phone, `+${input.client_phone}`])
+    .in("client_phone", phoneLookupVariants(input.client_phone))
     .limit(1);
   if (existingRows?.length) {
     return NextResponse.json(

@@ -19,13 +19,33 @@ export interface OtpChallenge {
   nonce: string;
 }
 
+// Gabon : indicatif 241 puis 8 chiffres. « +241 077 12 34 56 » garde à tort le 0 national.
+const GABON_WITH_TRUNK_ZERO = /^2410(\d{8})$/;
+const GABON_INTERNATIONAL = /^241(\d{8})$/;
+
 /**
  * Numéro WhatsApp réduit à ses chiffres, sans préfixe international « 00 ».
+ * WHY: un numéro gabonais saisi avec son 0 national après l'indicatif (« +241 077… ») n'existe
+ * pas pour WhatsApp ; le 0 est retiré pour que le message parte.
  *
  * @example normalizePhone("+241 77 12 34 56") // "24177123456"
+ * @example normalizePhone("+241 077 12 34 56") // "24177123456"
  */
 export function normalizePhone(input: string | null | undefined): string {
-  return (input || "").replace(/\D/g, "").replace(/^00/, "");
+  return (input || "").replace(/\D/g, "").replace(/^00/, "").replace(GABON_WITH_TRUNK_ZERO, "241$1");
+}
+
+/**
+ * Écritures sous lesquelles un numéro normalisé a pu être enregistré : avec ou sans « + », et,
+ * pour un numéro gabonais, avec le 0 national gardé par les inscriptions antérieures au correctif.
+ *
+ * @example phoneLookupVariants("24177123456") // ["24177123456", "+24177123456", "241077123456", "+241077123456"]
+ */
+export function phoneLookupVariants(phone: string): string[] {
+  const variants = [phone, `+${phone}`];
+  const gabon = GABON_INTERNATIONAL.exec(phone);
+  if (gabon) variants.push(`2410${gabon[1]}`, `+2410${gabon[1]}`);
+  return variants;
 }
 
 /** Un numéro plausible : 8 à 15 chiffres. */

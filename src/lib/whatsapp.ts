@@ -284,12 +284,18 @@ export function getWahaSession(): string {
  * - déjà un identifiant (`...@c.us`, `...@g.us`, `...@newsletter`, `...@lid`) : inchangé
  * - numéro de téléphone : chiffres seuls + `@c.us` (ou `@g.us` pour un groupe)
  *
+ * Le 0 national gardé après l'indicatif gabonais (« +241 077… ») est retiré : WhatsApp ne
+ * connaît pas ce numéro sous cette forme.
+ *
  * @example toChatId("+241 77 12 34 56") // "24177123456@c.us"
+ * @example toChatId("241077123456") // "24177123456@c.us"
  */
 export function toChatId(recipient: string, options: { group?: boolean } = {}): string {
   const value = recipient.trim();
   if (value.includes("@")) return value;
-  return `${value.replace(/\D/g, "")}@${options.group ? "g.us" : "c.us"}`;
+  if (options.group) return `${value.replace(/\D/g, "")}@g.us`;
+  // WHY: pas d'import de login-otp ici (il dépend de « crypto ») ; même règle, une ligne.
+  return `${value.replace(/\D/g, "").replace(/^00/, "").replace(/^2410(\d{8})$/, "241$1")}@c.us`;
 }
 
 /** Appel authentifié à l'API WAHA. Lève une erreur si WAHA n'est pas configuré. */
