@@ -468,6 +468,8 @@ CREATE INDEX IF NOT EXISTS idx_tiktok_accounts_user_id ON tiktok_accounts(user_i
 CREATE INDEX IF NOT EXISTS idx_raw_posts_user_created ON raw_posts(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_raw_posts_ai_status ON raw_posts(ai_status);
 CREATE INDEX IF NOT EXISTS idx_raw_posts_scrape_log_id ON raw_posts(scrape_log_id);
+-- Dernier post toutes sources confondues (« select created_at order by created_at desc limit 1 ») : sans cet index, Postgres triait toute la table.
+CREATE INDEX IF NOT EXISTS idx_raw_posts_created_at ON raw_posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_client_demands_user_active ON client_demands(user_id, is_active);
 CREATE INDEX IF NOT EXISTS idx_client_demand_sends_demand_id ON client_demand_sends(demand_id);
 CREATE INDEX IF NOT EXISTS idx_client_demand_sends_annonce_id ON client_demand_sends(annonce_id);
