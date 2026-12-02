@@ -3,6 +3,7 @@ import { handleIncomingMessage } from "@/lib/chatbot";
 import { safeEqual } from "@/lib/cron-auth";
 import { parseWahaMessage, wahaAckStatus } from "@/lib/inbox";
 import { applyAck, botPaused, ingestMessage } from "@/lib/inbox-store";
+import { ownerUserId } from "@/lib/owner";
 import { getWahaSession, wahaFetch } from "@/lib/whatsapp";
 import { NextResponse } from "next/server";
 import { createHmac } from "crypto";
@@ -60,20 +61,18 @@ async function resolvePhone(session: string, from: string): Promise<string | nul
 }
 
 /**
- * Compte propriétaire de la session WAHA : WAHA_OWNER_USER_ID si défini,
- * sinon l'unique profil de la base (installation mono-compte).
+ * Compte propriétaire de la session WAHA : WAHA_OWNER_USER_ID si défini, sinon le compte
+ * principal de la plateforme (OWNER_USER_ID, ou le plus ancien compte agent).
+ * WHY: l'ancienne règle « l'unique profil de la base » cessait de marcher dès qu'un second
+ * compte existait, et le robot ne répondait plus à personne.
  */
 async function resolveOwnerId(): Promise<string | null> {
-  const supabase = createServiceClient();
-
-  const configured = process.env.WAHA_OWNER_USER_ID;
+  const configured = process.env.WAHA_OWNER_USER_ID?.trim();
   if (configured) {
-    const { data } = await supabase.from("profiles").select("id").eq("id", configured).maybeSingle();
+    const { data } = await createServiceClient().from("profiles").select("id").eq("id", configured).maybeSingle();
     return (data?.id as string | undefined) ?? null;
   }
-
-  const { data } = await supabase.from("profiles").select("id").limit(2);
-  return data?.length === 1 ? (data[0].id as string) : null;
+  return ownerUserId();
 }
 
 export async function POST(request: Request) {
