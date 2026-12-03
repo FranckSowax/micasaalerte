@@ -16,6 +16,7 @@ import {
   sanitizeQuickReplies,
   summarizeThread,
   wahaAckStatus,
+  wahaMessageKey,
   type ConversationState,
   type ThreadMessage,
 } from "./inbox";
@@ -98,6 +99,13 @@ describe("mergeAck", () => {
     expect(mergeAck("delivered", "failed")).toBe("delivered");
     expect(mergeAck("sent", "failed")).toBe("failed");
     expect(mergeAck("failed", "delivered")).toBe("delivered");
+  });
+  it("extrait la clé WhatsApp d'un identifiant, en @c.us comme en @lid", () => {
+    expect(wahaMessageKey("true_24100000000@c.us_3EB0ABCDEF12")).toBe("3EB0ABCDEF12");
+    expect(wahaMessageKey("true_100000000000000@lid_3EB0ABCDEF12")).toBe("3EB0ABCDEF12");
+    expect(wahaMessageKey("3EB0ABCDEF12")).toBe("3EB0ABCDEF12");
+    expect(wahaMessageKey("local_x")).toBeNull();
+    expect(wahaMessageKey("")).toBeNull();
   });
   it("lit les accusés WAHA", () => {
     expect(wahaAckStatus("READ")).toBe("read");

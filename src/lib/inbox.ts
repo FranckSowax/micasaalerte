@@ -165,6 +165,20 @@ export function wahaAckStatus(ackName: unknown, ack?: unknown): MessageStatus | 
   return typeof ack === "number" && byNumber[ack] ? byNumber[ack] : null;
 }
 
+/**
+ * Clé WhatsApp d'un message : la dernière partie de son identifiant WAHA
+ * (« true_24177…@c.us_3EB0… » → « 3EB0… »). Null si l'identifiant n'en a pas de lisible.
+ * WHY: WhatsApp adresse désormais beaucoup de contacts par leur LID. L'accusé de réception d'un
+ * message envoyé au numéro (@c.us) arrive alors avec un identifiant écrit en @lid : seule cette
+ * clé, la même des deux côtés, permet de retrouver le message.
+ *
+ * @example wahaMessageKey("true_24100000000@c.us_3EB0ABC") // "3EB0ABC"
+ */
+export function wahaMessageKey(id: string): string | null {
+  const key = id.split("_").pop() || "";
+  return /^[A-Za-z0-9]{8,}$/.test(key) ? key : null;
+}
+
 // ---------------------------------------------------------------------------
 // Lecture d'un message WAHA.
 // ---------------------------------------------------------------------------

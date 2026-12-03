@@ -7,6 +7,7 @@ import {
   BOT_PAUSE_HOURS,
   isPrivateChat,
   mergeAck,
+  wahaMessageKey,
   messagePreview,
   parseWahaMessage,
   phoneKey,
@@ -240,10 +241,20 @@ export async function ingestMessage(service: Service, msg: ParsedMessage, option
 /** Fait avancer l'accusé d'un message (jamais reculer). Sans effet si le message n'est pas suivi. */
 export async function applyAck(service: Service, messageId: string, status: MessageStatus): Promise<void> {
   try {
-    const { data } = await service.from("wa_messages").select("status").eq("id", messageId).maybeSingle();
-    if (!data) return;
+    let { data } = await service.from("wa_messages").select("id, status").eq("id", messageId).maybeSingle();
+    // Accusé d'un message envoyé au numéro (@c.us) qui arrive écrit en @lid : on retrouve le
+    // message par sa clé WhatsApp, commune aux deux écritures.
+    const key = data ? null : wahaMessageKey(messageId);
+    if (key) {
+      const found = await service.from("wa_messages").select("id, status").eq("from_me", true).like("id", `%\\_${key}`).limit(1);
+      data = (found.data?.[0] as typeof data) ?? null;
+    }
+    if (!data) {
+      console.log(`[ack] message introuvable ${messageId.replace(/\d{6,}/g, "N")}`);
+      return;
+    }
     const merged = mergeAck(data.status as MessageStatus | null, status);
-    if (merged !== data.status) await service.from("wa_messages").update({ status: merged, status_at: new Date().toISOString() }).eq("id", messageId);
+    if (merged !== data.status) await service.from("wa_messages").update({ status: merged, status_at: new Date().toISOString() }).eq("id", data.id as string);
   } catch {
     // Les coches sont indicatives : on ne fait rien échouer pour elles.
   }
