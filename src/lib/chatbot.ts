@@ -5,6 +5,16 @@ import { interpretClientMessage, isAIConfigured } from "@/lib/ai";
 import { matchDemand } from "@/lib/matching";
 import type { Annonce } from "@/types/database";
 import type { ChatbotConversation, ClientDemand } from "@/types/database";
+import { clientLink, publicBaseUrl } from "@/lib/client-access";
+import { relanceLookupVariants } from "@/lib/relance";
+import {
+  formatAgentHandoffAlert,
+  formatKnownClientReply,
+  formatPaymentHandoffReply,
+  isPaymentMessage,
+  pickDemand,
+  shouldAlertAgent,
+} from "@/lib/chatbot-known-client";
 
 const ONBOARDING_MESSAGES: Record<string, string> = {
   welcome:
@@ -57,18 +67,33 @@ export async function handleIncomingMessage(
 
   let conv = existingConv as unknown as ChatbotConversation | null;
 
+  // Abonné déjà inscrit (par le site ou sous l'autre numérotation) : reconnu, jamais réinscrit.
+  const known = await findDemand(supabase, userId, clientPhone);
+
   if (!conv) {
     const { data: newConv } = await supabase
       .from("chatbot_conversations")
       .insert({
         user_id: userId,
         client_phone: clientPhone,
-        conversation_state: "welcome",
+        conversation_state: known ? "active" : "welcome",
         context: {},
       })
       .select()
       .single();
     conv = newConv as unknown as ChatbotConversation;
+
+    if (known) {
+      // Premier message d'un inscrit : sa question de paiement passe à l'équipe ; sinon il est
+      // reconnu et reçoit le lien de son espace.
+      if (isPaymentMessage(messageText)) {
+        await handOffPayment(supabase, conv, userId, known, messageText, replyTo);
+      } else {
+        await sendWhatsAppMessage(replyTo, formatKnownClientReply({ demand: known, link: demandLink(known) }));
+      }
+      await supabase.from("chatbot_conversations").update({ last_interaction_at: new Date().toISOString() }).eq("id", conv.id);
+      return;
+    }
 
     // Send welcome message
     const reply = ONBOARDING_MESSAGES.welcome;
@@ -79,6 +104,13 @@ export async function handleIncomingMessage(
       .update({ conversation_state: "onboarding_name", last_interaction_at: new Date().toISOString() })
       .eq("id", conv!.id);
     return;
+  }
+
+  // Inscrit entre-temps par le site alors qu'une inscription par le robot était en cours :
+  // l'inscription du robot s'arrête.
+  if (known && conv.conversation_state !== "active") {
+    await supabase.from("chatbot_conversations").update({ conversation_state: "active", context: {} }).eq("id", conv.id);
+    conv = { ...conv, conversation_state: "active", context: {} } as ChatbotConversation;
   }
 
   // Update last interaction
@@ -93,7 +125,7 @@ export async function handleIncomingMessage(
 
   // Handle active state (AI-driven)
   if (state === "active") {
-    await handleActiveConversation(supabase, conv, userId, clientPhone, text, replyTo);
+    await handleActiveConversation(supabase, conv, userId, known, text, replyTo);
     return;
   }
 
@@ -254,22 +286,18 @@ export async function handleIncomingMessage(
 }
 
 async function handleActiveConversation(
-  supabase: ReturnType<typeof createServiceClient>,
+  supabase: Service,
   conv: ChatbotConversation,
   userId: string,
-  clientPhone: string,
+  demand: ClientDemand | null,
   messageText: string,
   replyTo: string
 ): Promise<void> {
-  // Get client demand
-  const { data: demandData } = await supabase
-    .from("client_demands")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("client_phone", clientPhone)
-    .maybeSingle();
-
-  const demand = demandData as unknown as ClientDemand | null;
+  // Question de paiement (« j'ai payé », « je n'ai pas reçu le lien »…) : l'équipe prend le relais.
+  if (demand && isPaymentMessage(messageText)) {
+    await handOffPayment(supabase, conv, userId, demand, messageText, replyTo);
+    return;
+  }
 
   // Quick commands (no AI needed)
   const lower = messageText.toLowerCase();
@@ -414,11 +442,64 @@ async function handleActiveConversation(
   }
 
   // Update last_message_at on demand
-  await supabase
+  if (demand) {
+    await supabase.from("client_demands").update({ last_message_at: new Date().toISOString() }).eq("id", demand.id);
+  }
+}
+
+type Service = ReturnType<typeof createServiceClient>;
+
+/**
+ * Inscription de l'expéditeur, cherchée sous toutes ses écritures : avec ou sans « + », avec le 0
+ * gardé après 241, et dans l'ancienne numérotation (241 07… / 241 77…).
+ */
+async function findDemand(supabase: Service, userId: string, clientPhone: string): Promise<ClientDemand | null> {
+  const { data } = await supabase
     .from("client_demands")
-    .update({ last_message_at: new Date().toISOString() })
+    .select("*")
     .eq("user_id", userId)
-    .eq("client_phone", clientPhone);
+    .in("client_phone", relanceLookupVariants(clientPhone))
+    .limit(10);
+  return pickDemand((data || []) as unknown as ClientDemand[]);
+}
+
+/** Lien de l'espace de l'abonné, s'il en a un. */
+function demandLink(demand: ClientDemand): string | null {
+  const token = (demand as unknown as { access_token?: string | null }).access_token;
+  return token ? clientLink(token) : null;
+}
+
+/**
+ * Question de paiement : réponse d'attente avec le lien de l'espace, et alerte sur le WhatsApp de
+ * l'agent (au plus une toutes les 6 heures par abonné).
+ * WHY: le robot ne sait pas vérifier un paiement ; renvoyer la liste des commandes à quelqu'un qui
+ * dit avoir payé le fait fuir.
+ */
+async function handOffPayment(
+  supabase: Service,
+  conv: ChatbotConversation,
+  userId: string,
+  demand: ClientDemand,
+  messageText: string,
+  replyTo: string
+): Promise<void> {
+  await sendWhatsAppMessage(replyTo, formatPaymentHandoffReply({ name: demand.client_name, link: demandLink(demand) }));
+
+  const ctx = (conv.context || {}) as Record<string, unknown>;
+  if (!shouldAlertAgent(ctx.handoff_alert_at)) return;
+  try {
+    const { data: agent } = await supabase.from("profiles").select("whatsapp_phone").eq("id", userId).maybeSingle();
+    const agentPhone = (agent?.whatsapp_phone as string | null) || null;
+    if (!agentPhone) return;
+    const client = `${demand.client_name || "Un abonné"} (${demand.client_phone})`;
+    await sendWhatsAppMessage(agentPhone, formatAgentHandoffAlert({ client, text: messageText, link: `${publicBaseUrl()}/admin/messagerie` }));
+    await supabase
+      .from("chatbot_conversations")
+      .update({ context: { ...ctx, handoff_alert_at: new Date().toISOString() } })
+      .eq("id", conv.id);
+  } catch (err) {
+    console.error("Chatbot payment handoff alert failed:", err instanceof Error ? err.message : err);
+  }
 }
 
 function formatDemandSummary(demand: ClientDemand): string {
