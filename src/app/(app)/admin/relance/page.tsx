@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AlertCircle, CheckCircle2, Loader2, Send } from "lucide-react";
 import type { RelanceEntry } from "@/lib/relance";
+import { UnpaidRelanceSection } from "./unpaid-section";
 
 // Relance ponctuelle : coller des numéros, vérifier la liste, puis envoyer le message à chacun.
 // Les personnes déjà inscrites sont retirées : elles s'activent depuis Clients.
@@ -71,11 +72,15 @@ export default function RelancePage() {
       <div>
         <h1 className="text-2xl font-bold">Relance</h1>
         <p className="text-sm text-muted-foreground">
-          Un message WhatsApp à des personnes qui n&apos;ont pas pu s&apos;inscrire. Si le numéro n&apos;a pas WhatsApp, l&apos;envoi essaie
+          Un message WhatsApp aux inscrits qui n&apos;ont pas encore payé, ou à des personnes qui n&apos;ont pas pu s&apos;inscrire. Si le numéro n&apos;a pas WhatsApp, l&apos;envoi essaie
           l&apos;ancienne numérotation (241 07 / 241 06…). Dix personnes par envoi, 20 secondes entre chacune ; la relance
           s&apos;arrête d&apos;elle-même si WhatsApp freine. Trois envois par heure au plus.
         </p>
       </div>
+
+      <UnpaidRelanceSection />
+
+      <h2 className="pt-2 text-lg font-semibold">Relance par numéros</h2>
 
       <Card>
         <CardHeader>
