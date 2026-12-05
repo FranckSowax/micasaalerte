@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2, Send, Loader2, X } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import type { WhatsAppChannel, WhatsAppLog } from "@/types/database";
+import { WhatsAppSessionPanel } from "./session-panel";
 
 const TYPE_OFFRE_OPTIONS = ["location", "vente", "colocation", "sous-location", "recherche"];
 const TYPE_BIEN_OPTIONS = ["appartement", "maison", "studio", "chambre", "terrain", "bureau", "villa"];
@@ -133,6 +134,8 @@ export default function WhatsAppPage() {
           </Button>
         </div>
       </div>
+
+      <WhatsAppSessionPanel />
 
       {error && <div className="p-3 rounded-md bg-destructive/10 text-destructive text-sm">{error}</div>}
       {success && <div className="p-3 rounded-md bg-green-500/10 text-green-400 text-sm">{success}</div>}
