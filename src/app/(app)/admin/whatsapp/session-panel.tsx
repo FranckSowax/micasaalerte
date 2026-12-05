@@ -132,13 +132,13 @@ export function WhatsAppSessionPanel() {
         )}
 
         <div className="flex flex-wrap gap-2">
-          {state?.status === "WORKING" && (
-            <Button variant="outline" onClick={relink} disabled={busy}>
+          {state && ["WORKING", "FAILED", "STOPPED"].includes(state.status) && (
+            <Button variant={state.status === "WORKING" ? "outline" : "default"} onClick={relink} disabled={busy}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Changer de numéro
             </Button>
           )}
           {state && ["STOPPED", "FAILED", "NO_SESSION"].includes(state.status) && (
-            <Button onClick={() => void act("start")} disabled={busy}>
+            <Button variant="outline" onClick={() => void act("start")} disabled={busy}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Relancer la session
             </Button>
           )}

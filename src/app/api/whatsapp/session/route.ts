@@ -5,7 +5,7 @@ import { getWahaSession, isWahaConfigured, wahaFetch } from "@/lib/whatsapp";
 // Numéro WhatsApp de la plateforme (session WAHA), depuis Admin › WhatsApp :
 // GET  → état de la session, numéro connecté, et QR code à scanner quand WAHA en attend un ;
 // POST { action: "relink" } → déconnecte le numéro actuel puis relance la session (nouveau QR) ;
-// POST { action: "start" }  → relance une session arrêtée ou en échec.
+// POST { action: "start" }  → relance une session arrêtée ou en échec, avec le même numéro.
 // WHY: changer de numéro ne demande plus d'ouvrir le tableau de bord WAHA (protégé par mot de
 // passe) : la clé de WAHA reste sur le serveur. Réservé au compte principal, jamais à l'assistant.
 
@@ -63,15 +63,19 @@ export async function POST(request: Request) {
   const session = encodeURIComponent(getWahaSession());
 
   try {
-    if (body.action === "relink") {
-      const logout = await wahaFetch(`/api/sessions/${session}/logout`, { method: "POST" });
-      if (!logout.ok && logout.status !== 404) {
-        return NextResponse.json({ error: `Déconnexion refusée par WAHA (${logout.status}).` }, { status: 502 });
-      }
-    } else if (body.action !== "start") {
+    if (body.action !== "relink" && body.action !== "start") {
       return NextResponse.json({ error: "Action inconnue." }, { status: 400 });
     }
-    // Relance : la session repart et affiche un nouveau QR code. Déjà démarrée : rien à faire.
+    // WHY: une session en échec reste « en cours » pour WAHA, qui ignore alors un simple start.
+    // On l'arrête d'abord ; pour un changement de numéro, on efface aussi l'ancien appareil lié.
+    await wahaFetch(`/api/sessions/${session}/stop`, { method: "POST" }).catch(() => null);
+    if (body.action === "relink") {
+      const logout = await wahaFetch(`/api/sessions/${session}/logout`, { method: "POST" });
+      if (!logout.ok && logout.status !== 404 && logout.status !== 422) {
+        return NextResponse.json({ error: `Déconnexion refusée par WAHA (${logout.status}).` }, { status: 502 });
+      }
+    }
+    // La session repart : sans appareil lié, WAHA affiche un nouveau QR code.
     const start = await wahaFetch(`/api/sessions/${session}/start`, { method: "POST" });
     if (!start.ok && start.status !== 422) {
       return NextResponse.json({ error: `Redémarrage refusé par WAHA (${start.status}).` }, { status: 502 });
