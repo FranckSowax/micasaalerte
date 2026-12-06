@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, use, type ReactNode } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { ClientOnboarding, onboardingSeen } from "@/components/client-onboarding";
+import { PushPrompt } from "@/components/push-prompt";
 import { Nunito_Sans } from "next/font/google";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -802,6 +803,9 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
             {leaving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <LogOut className="h-4 w-4 mr-1" />} Déconnexion
           </Button>
         </header>
+
+        {/* Application installable et notifications d'annonces (à la place du message WhatsApp). */}
+        <PushPrompt token={params.token} />
 
         {space.subscription && (() => {
           const sub = space.subscription;

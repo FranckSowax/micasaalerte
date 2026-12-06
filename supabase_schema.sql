@@ -794,3 +794,23 @@ CREATE TABLE IF NOT EXISTS public.wa_messages (
 );
 CREATE INDEX IF NOT EXISTS wa_messages_conversation_sent ON public.wa_messages (conversation_id, sent_at);
 ALTER TABLE public.wa_messages ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- NOTIFICATIONS DE L'APPLICATION (PWA, Web Push)
+-- Un abonnement par appareil qui a accepté les notifications depuis l'espace client.
+-- Les alertes d'annonces partent en notification quand l'abonné en a un, sinon par WhatsApp.
+-- Aucune politique RLS : seule la clé de service (serveur) lit et écrit cette table.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  demand_id       uuid NOT NULL REFERENCES public.client_demands(id) ON DELETE CASCADE,
+  endpoint        text NOT NULL UNIQUE,              -- adresse du service de notification (Chrome, Safari…)
+  p256dh          text NOT NULL,                     -- clé publique de l'appareil
+  auth            text NOT NULL,                     -- secret d'authentification de l'appareil
+  user_agent      text,
+  failures        integer NOT NULL DEFAULT 0,        -- échecs d'envoi consécutifs
+  last_success_at timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_demand_id ON public.push_subscriptions (demand_id);
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;

@@ -1,5 +1,6 @@
 import { authorizeClient } from "@/lib/client-auth";
 import { DEVICE_COOKIE } from "@/lib/client-access";
+import { forgetPushDevices } from "@/lib/push";
 import { NextResponse } from "next/server";
 
 // Déconnexion de l'espace client : l'appareil n'est plus lié au lien personnel.
@@ -17,6 +18,9 @@ export async function POST(request: Request, props: { params: Promise<{ token: s
     console.error("Client logout failed:", error.message);
     return NextResponse.json({ error: "Déconnexion impossible. Réessayez." }, { status: 500 });
   }
+
+  // L'appareil déconnecté ne reçoit plus les notifications d'annonces.
+  await forgetPushDevices(auth.supabase, auth.demand.id as string);
 
   const response = NextResponse.json({ success: true });
   response.cookies.delete(DEVICE_COOKIE);

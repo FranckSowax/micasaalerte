@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import { clientLink, generateAccessToken, isValidToken } from "@/lib/client-access";
+import { forgetPushDevices } from "@/lib/push";
 import { checkRateLimit, getClientIp } from "@/lib/request-limit";
 import { formatClientLinkMessage, sendWhatsAppMessage, clientLinkImage } from "@/lib/whatsapp";
 import { NextResponse } from "next/server";
@@ -41,6 +42,8 @@ export async function POST(request: Request, props: { params: Promise<{ token: s
     console.error("Relink failed:", error.message);
     return NextResponse.json(GENERIC);
   }
+  // L'ancien appareil n'est plus lié : il ne reçoit plus les notifications d'annonces.
+  await forgetPushDevices(supabase, demand.id as string);
 
   const result = await sendWhatsAppMessage(
     demand.client_phone as string,

@@ -1,3 +1,4 @@
+import { forgetPushDevices } from "@/lib/push";
 import { createHmac } from "crypto";
 import { generateAccessToken } from "@/lib/client-access";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -78,10 +79,13 @@ export async function openClientSpace(phone: string): Promise<string | null> {
   const id = await latestDemandId(phone);
   if (!id) return null;
   const token = generateAccessToken();
-  const { error } = await createServiceClient().from("client_demands").update({ access_token: token, device_hash: null }).eq("id", id);
+  const service = createServiceClient();
+  const { error } = await service.from("client_demands").update({ access_token: token, device_hash: null }).eq("id", id);
   if (error) {
     console.error("OTP client space failed:", error.message);
     return null;
   }
+  // L'ancien appareil n'est plus lié : il ne reçoit plus les notifications d'annonces.
+  await forgetPushDevices(service, id);
   return token;
 }

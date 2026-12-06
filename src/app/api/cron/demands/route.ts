@@ -15,6 +15,8 @@ import {
 } from "@/lib/matching";
 import { isAuthorizedCron } from "@/lib/cron-auth";
 import { applyLearning } from "@/lib/learning";
+import { pushConfig, pushToDemand, webPushSender } from "@/lib/push";
+import { planNotifications } from "@/lib/push-payload";
 import { loadLearnedProfile } from "@/lib/selection";
 import { normalizeText } from "@/lib/extraction";
 import { sleep } from "@/lib/rate-limit";
@@ -184,6 +186,9 @@ async function handleCron(request: Request) {
 
   // Photo des messages WhatsApp (Paramètres), lue une fois pour toute la tournée.
   const linkImage = await clientLinkImage();
+  // Notifications de l'application : actives seulement si les clés VAPID sont configurées.
+  const vapid = pushConfig();
+  const pushSender = vapid ? webPushSender(vapid) : null;
   const byUser = new Map<string, ClientDemand[]>();
   for (const d of demands) {
     const demand = d as unknown as ClientDemand;
@@ -193,6 +198,8 @@ async function handleCron(request: Request) {
   const stats = {
     clients: demands.length,
     messagesSent: 0,
+    /** Abonnés prévenus par une notification de l'application, sans message WhatsApp. */
+    pushSent: 0,
     annoncesAdded: 0,
     heldForReview: 0,
     sentForCheck: 0,
@@ -314,18 +321,29 @@ async function handleCron(request: Request) {
 
       // WHY: on envoie d'abord, on enregistre ensuite. Si l'envoi échoue, rien n'est marqué
       // comme reçu et les mêmes annonces seront proposées au passage suivant.
-      const result = await sendWhatsAppMessage(
-        demand.client_phone,
-        formatClientLinkMessage({ name: demand.client_name, count: picked.length, link: clientLink(token) }),
-        { image: linkImage }
-      );
-      if (!result.success) {
-        stats.failed++;
-        continue;
+      // Application installée avec les notifications : une notification par annonce. Sinon, ou si
+      // aucun appareil ne l'a acceptée, le message WhatsApp habituel avec le lien.
+      const pushed = pushSender ? await pushToDemand(supabase, demand.id, planNotifications(picked, clientLink(token)), pushSender) : null;
+      let messageId: string | null = null;
+      if (pushed?.delivered) {
+        stats.pushSent++;
+      } else {
+        const result = await sendWhatsAppMessage(
+          demand.client_phone,
+          formatClientLinkMessage({ name: demand.client_name, count: picked.length, link: clientLink(token) }),
+          { image: linkImage }
+        );
+        if (!result.success) {
+          stats.failed++;
+          continue;
+        }
+        messageId = result.messageId || null;
+        stats.messagesSent++;
+        await sleep(1000); // Espace les messages : ménage le numéro WhatsApp
       }
 
       for (const annonce of picked) {
-        const row = { demand_id: demand.id, annonce_id: annonce.id, message_id: result.messageId || null, status: "sent" };
+        const row = { demand_id: demand.id, annonce_id: annonce.id, message_id: messageId, status: "sent" };
         const version = versionOf(annonce);
         if (version === 1) {
           await supabase.from("client_demand_sends").insert(row);
@@ -335,9 +353,7 @@ async function handleCron(request: Request) {
           if (error) await supabase.from("client_demand_sends").insert(row);
         }
       }
-      stats.messagesSent++;
       stats.annoncesAdded += picked.length;
-      await sleep(1000); // Espace les messages : ménage le numéro WhatsApp
     }
   }
 
