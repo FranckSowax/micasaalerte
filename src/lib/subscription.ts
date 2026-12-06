@@ -1,11 +1,16 @@
-// Abonnement d'un client : une formule 1 jour, 7 jours ou 30 jours, payée avant de recevoir les annonces.
-// Plus d'essai gratuit depuis le 29/11/2026 : la promo de la formule 1 jour (48 h pour 1 000 FCFA)
-// le remplace. Les essais déjà commencés vont à leur terme (statut « trial »).
+// Abonnement d'un client, payé avant de recevoir les annonces.
+// Depuis le 06/12/2026, super promo d'ouverture : 1 semaine pour 1 000 FCFA, 1 mois pour 3 000 FCFA.
+// Hors promo : 1 jour, 7 jours ou 30 jours. Plus d'essai gratuit depuis le 29/11/2026 ; les essais
+// déjà commencés vont à leur terme (statut « trial »).
 // Règles pures (sans base ni réseau) pour être testées et partagées entre le cron,
 // l'espace client et l'écran d'administration.
 
-/** Promo de lancement : la formule 1 jour donne 48 h. Passer à false pour revenir à 24 h. */
-export const LAUNCH_PROMO = true;
+/**
+ * Super promo d'ouverture : 1 semaine à 1 000 FCFA et 1 mois à 3 000 FCFA, la formule 1 jour disparaît.
+ * Passer à false pour revenir aux formules 1 jour / 7 jours / 30 jours.
+ */
+export const OPENING_PROMO = true;
+const PROMO_NOTE = "Super promo d'ouverture";
 
 export interface SubscriptionPlan {
   id: "day" | "week" | "month";
@@ -16,18 +21,20 @@ export interface SubscriptionPlan {
   note?: string;
 }
 
-export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
-  {
-    id: "day",
-    label: "1 jour",
-    price: 1000,
-    days: LAUNCH_PROMO ? 2 : 1,
-    ...(LAUNCH_PROMO ? { note: "Promo de lancement : 48 h au prix d'un jour" } : {}),
-  },
+const REGULAR_PLANS: readonly SubscriptionPlan[] = [
+  { id: "day", label: "1 jour", price: 1000, days: 1 },
   { id: "week", label: "7 jours", price: 5000, days: 7 },
   { id: "month", label: "30 jours", price: 15000, days: 30 },
 ];
 
+const PROMO_PLANS: readonly SubscriptionPlan[] = [
+  { id: "week", label: "1 semaine", price: 1000, days: 7, note: PROMO_NOTE },
+  { id: "month", label: "1 mois", price: 3000, days: 30, note: PROMO_NOTE },
+];
+
+export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = OPENING_PROMO ? PROMO_PLANS : REGULAR_PLANS;
+
+/** Identifiants acceptés par les API : « day » reste accepté (anciens liens) et retombe sur la formule d'entrée. */
 export const PLAN_IDS = ["day", "week", "month"] as const;
 export const DEFAULT_PLAN = SUBSCRIPTION_PLANS[0];
 
@@ -49,7 +56,7 @@ export function newDemandAccess(now: Date = new Date(), options: { notified?: bo
   return options.notified ? { trial_ends_at: iso, expiry_notified_at: iso } : { trial_ends_at: iso };
 }
 
-/** Formule correspondant à un identifiant ; la formule 1 jour par défaut. */
+/** Formule correspondant à un identifiant ; la formule d'entrée (la moins chère) par défaut. */
 export function findPlan(id: string | null | undefined): SubscriptionPlan {
   return SUBSCRIPTION_PLANS.find((plan) => plan.id === id) ?? DEFAULT_PLAN;
 }
@@ -57,12 +64,12 @@ export function findPlan(id: string | null | undefined): SubscriptionPlan {
 /**
  * Formule en une ligne, pour les écrans et les messages WhatsApp.
  *
- * @example planOffer(findPlan("week")) // "7 jours : 5 000 FCFA"
+ * @example planOffer(findPlan("week")) // "1 semaine : 1 000 FCFA (super promo d'ouverture)"
  */
 export function planOffer(plan: SubscriptionPlan): string {
   // Espace simple comme séparateur de milliers : lisible partout, y compris sur WhatsApp.
   const price = plan.price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  const promo = plan.id === "day" && LAUNCH_PROMO ? " (promo de lancement : 48 h)" : "";
+  const promo = plan.note === PROMO_NOTE ? " (super promo d'ouverture)" : "";
   return `${plan.label} : ${price} FCFA${promo}`;
 }
 

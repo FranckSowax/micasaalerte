@@ -266,7 +266,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
           <p className="text-base text-muted-foreground">
             Recevez en notification sur votre téléphone les nouvelles annonces Facebook et TikTok qui correspondent à vos critères.
           </p>
-          <p className="text-base font-bold">Promo : 48 h d&apos;annonces pour 1 000 FCFA, sans engagement</p>
+          <p className="text-base font-bold">Super promo d&apos;ouverture : 1 semaine d&apos;annonces pour 1 000 FCFA, sans engagement</p>
           <details className="text-left rounded-xl border border-border bg-card px-4">
             <summary className="min-h-[48px] flex items-center cursor-pointer text-base font-semibold text-primary">Voir les tarifs</summary>
             <ul className="pb-3 space-y-1 text-base">

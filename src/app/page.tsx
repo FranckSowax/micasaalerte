@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { Reveal } from "@/components/reveal";
-import { SUBSCRIPTION_PLANS } from "@/lib/subscription";
+import { OPENING_PROMO, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -64,13 +64,18 @@ export default function LandingPage() {
       {/* Hero */}
       <section className="py-20 px-4">
         <div className="max-w-4xl mx-auto text-center">
+          {OPENING_PROMO && (
+            <Link href="/signup" className="mb-6 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-semibold text-primary ring-1 ring-primary/20">
+              Super promo d&apos;ouverture : 1 semaine d&apos;alertes pour 1 000 FCFA
+            </Link>
+          )}
           <h1 className="text-4xl sm:text-6xl font-bold mb-6 leading-tight">
             Ne manquez plus aucune{" "}
             <span className="text-primary">annonce immobilière</span>
           </h1>
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
             Mi Casa Gabon surveille automatiquement les annonces sur Facebook et TikTok, analyse les annonces
-            avec l&apos;IA et vous les envoie sur WhatsApp en temps réel.
+            avec l&apos;IA et vous prévient par une notification sur votre téléphone dès qu&apos;une annonce correspond.
           </p>
           <div className="flex items-center justify-center gap-4">
             <Link href="/signup">
@@ -158,7 +163,7 @@ export default function LandingPage() {
           <p className="text-center text-muted-foreground mb-12">
             Sans engagement : vous payez seulement la durée choisie, par Airtel Money.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className={`grid grid-cols-1 gap-6 ${SUBSCRIPTION_PLANS.length === 2 ? "sm:grid-cols-2 max-w-2xl mx-auto" : "sm:grid-cols-3"}`}>
             {SUBSCRIPTION_PLANS.map((plan) => {
               const highlighted = plan.id === "week";
               const perDay = Math.round(plan.price / plan.days);
@@ -166,14 +171,14 @@ export default function LandingPage() {
                 <Card key={plan.id} className={highlighted ? "border-primary relative" : "border-border"}>
                   {highlighted && (
                     <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-0.5 text-xs font-semibold text-primary-foreground">
-                      Le plus choisi
+                      {OPENING_PROMO ? "Super promo d'ouverture" : "Le plus choisi"}
                     </span>
                   )}
                   <CardContent className="p-6 flex flex-col h-full">
                     <h3 className={`text-lg font-bold mb-1 ${highlighted ? "text-primary" : ""}`}>{plan.label}</h3>
                     <p className="text-3xl font-bold">{new Intl.NumberFormat("fr-FR").format(plan.price)} FCFA</p>
                     <p className="text-sm text-muted-foreground mb-4">
-                      {plan.note ? plan.note : `soit ${new Intl.NumberFormat("fr-FR").format(perDay)} FCFA par jour`}
+                      soit {new Intl.NumberFormat("fr-FR").format(perDay)} FCFA par jour{plan.note ? ` · ${plan.note}` : ""}
                     </p>
                     <div className="flex-1" />
                     <Link href="/signup">

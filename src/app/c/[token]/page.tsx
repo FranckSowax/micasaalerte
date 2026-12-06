@@ -339,7 +339,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
   const [busy, setBusy] = useState<string | null>(null);
   const [panel, setPanel] = useState<"none" | "criteria" | "payment" | "stop">("none");
   const [criteria, setCriteria] = useState<CriteriaValue>(EMPTY_CRITERIA);
-  const [plan, setPlan] = useState("day");
+  const [plan, setPlan] = useState("");
   // Carte affichée d'emblée : l'abonné situe tout de suite les annonces de l'onglet ouvert.
   const [showMap, setShowMap] = useState(true);
   // Tri et filtres sous la carte : les filtres s'appliquent à la carte et à la liste, le tri à la liste.
@@ -605,7 +605,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
       const res = await fetch(`/api/client/${params.token}/payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan: plan || undefined }),
       });
       if (res.ok) {
         setPanel("none");
@@ -630,7 +630,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
       const res = await fetch(`/api/client/${params.token}/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan: plan || undefined }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && typeof data.redirect === "string") {

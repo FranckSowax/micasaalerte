@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
 import type { ClientDemand } from "@/types/database";
-import { findPlan, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
+import { DEFAULT_PLAN, findPlan, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 
 interface PendingPayment {
   id: string;
@@ -322,7 +322,7 @@ export default function ClientsPage() {
                     {!payment && (
                       <select
                         aria-label="Formule à activer"
-                        value={planFor[d.id] || "day"}
+                        value={planFor[d.id] || DEFAULT_PLAN.id}
                         onChange={(e) => setPlanFor({ ...planFor, [d.id]: e.target.value })}
                         className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                       >

@@ -167,7 +167,7 @@ export async function POST(request: Request) {
     ...filters,
     source: "form",
     last_message_at: now,
-    // Pas d'essai gratuit : l'accès s'ouvre au premier paiement (promo 48 h pour 1 000 FCFA).
+    // Pas d'essai gratuit : l'accès s'ouvre au premier paiement (super promo d'ouverture : 1 semaine pour 1 000 FCFA).
     ...newDemandAccess(),
   };
   const save = (row: Record<string, unknown>) =>

@@ -16,7 +16,7 @@ const PER_LINK = 5; // déclarations par heure et par abonné
 const HOUR_MS = 60 * 60_000;
 
 const PaymentSchema = z.object({
-  // Formule choisie : 1 jour, 7 jours ou 30 jours. La référence n'est pas saisie par l'abonné :
+  // Formule choisie (voir SUBSCRIPTION_PLANS). La référence n'est pas saisie par l'abonné :
   // c'est la référence de commande que l'application lui a donnée à entrer dans Airtel Money.
   plan: z.enum(PLAN_IDS).default("day"),
 });

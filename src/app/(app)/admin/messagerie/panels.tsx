@@ -361,7 +361,7 @@ export function SubscriptionPanel(props: { conversationId: string; client: Threa
             {pending.reference ? ` — référence ${pending.reference}` : ""}.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={!!busy} onClick={() => window.confirm("Valider ce paiement ? L'accès s'ouvre et le client reçoit la confirmation sur WhatsApp.") && call("validate", demandUrl, { action: "activate", plan }, "Paiement validé : accès ouvert, client prévenu.")}>
+            <Button size="sm" disabled={!!busy} onClick={() => window.confirm("Valider ce paiement ? L'accès s'ouvre et le client reçoit la confirmation sur WhatsApp.") && call("validate", demandUrl, { action: "activate", plan: chosen.id }, "Paiement validé : accès ouvert, client prévenu.")}>
               {busy === "validate" ? "Validation…" : "Valider le paiement"}
             </Button>
             <Button size="sm" variant="outline" disabled={!!busy} onClick={() => window.confirm("Refuser cette déclaration de paiement ?") && call("reject", demandUrl, { action: "reject" }, "Déclaration refusée.")}>
@@ -385,7 +385,7 @@ export function SubscriptionPanel(props: { conversationId: string; client: Threa
             <select value={plan} onChange={(e) => setPlan(e.target.value as Plan["id"])} aria-label="Formule à activer" className="h-9 rounded-md border border-input bg-background px-2 text-sm">
               {props.plans.map((p) => <option key={p.id} value={p.id}>{p.label} — {formatPrice(p.price)}</option>)}
             </select>
-            <Button size="sm" variant="outline" disabled={!!busy} onClick={() => window.confirm(`Activer ${chosen.days} jour${chosen.days > 1 ? "s" : ""} d'accès (${formatPrice(chosen.price)}) ? Le client reçoit la confirmation sur WhatsApp.`) && call("activate", demandUrl, { action: "activate", plan }, "Accès activé : client prévenu.")}>
+            <Button size="sm" variant="outline" disabled={!!busy} onClick={() => window.confirm(`Activer ${chosen.days} jour${chosen.days > 1 ? "s" : ""} d'accès (${formatPrice(chosen.price)}) ? Le client reçoit la confirmation sur WhatsApp.`) && call("activate", demandUrl, { action: "activate", plan: chosen.id }, "Accès activé : client prévenu.")}>
               {busy === "activate" ? "Activation…" : "Activer à la main"}
             </Button>
           </div>

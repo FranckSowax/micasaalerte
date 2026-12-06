@@ -5,4 +5,4 @@
 export const UNPAID_MAX_TEMPLATE = 900;
 
 export const DEFAULT_UNPAID_MESSAGE =
-  "Bonjour {prénom}, c'est l'équipe Mi Casa Gabon. Votre alerte logement est prête, mais votre accès n'est pas encore activé : vous ne recevez donc pas les annonces. Pour 1 000 FCFA (48 h avec la promo de lancement), activez-le ici : {lien}\nUn souci pour payer ? Répondez à ce message, on vous aide.";
+  "Bonjour {prénom}, c'est l'équipe Mi Casa Gabon. Votre alerte logement est prête, mais votre accès n'est pas encore activé : vous ne recevez donc pas les annonces. Pour 1 000 FCFA la semaine (super promo d'ouverture), activez-le ici : {lien}\nUn souci pour payer ? Répondez à ce message, on vous aide.";

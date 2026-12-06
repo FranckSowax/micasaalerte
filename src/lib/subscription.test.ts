@@ -32,15 +32,15 @@ describe("subscriptionState", () => {
 
 describe("extendPaidUntil", () => {
   it("part de maintenant quand l'accès est expiré", () => {
-    expect(extendPaidUntil({ trial_ends_at: hours(-10), paid_until: null }, NOW)).toBe(hours(48));
+    expect(extendPaidUntil({ trial_ends_at: hours(-10), paid_until: null }, NOW)).toBe(hours(7 * 24));
   });
 
-  it("ajoute les 2 jours à la fin de l'essai en cours", () => {
-    expect(extendPaidUntil({ trial_ends_at: hours(6), paid_until: null }, NOW)).toBe(hours(54));
+  it("ajoute les 7 jours à la fin de l'essai en cours", () => {
+    expect(extendPaidUntil({ trial_ends_at: hours(6), paid_until: null }, NOW)).toBe(hours(6 + 7 * 24));
   });
 
-  it("ajoute les 2 jours à l'abonnement en cours", () => {
-    expect(extendPaidUntil({ trial_ends_at: hours(-30), paid_until: hours(12) }, NOW)).toBe(hours(60));
+  it("ajoute les 7 jours à l'abonnement en cours", () => {
+    expect(extendPaidUntil({ trial_ends_at: hours(-30), paid_until: hours(12) }, NOW)).toBe(hours(12 + 7 * 24));
   });
 });
 
@@ -60,25 +60,19 @@ describe("needsExpiryNotice", () => {
 });
 
 describe("formules d'abonnement", () => {
-  it("propose 1 jour, 7 jours et 30 jours aux tarifs annoncés", () => {
-    expect(SUBSCRIPTION_PLANS.map((p) => [p.id, p.price])).toEqual([
-      ["day", 1000],
-      ["week", 5000],
-      ["month", 15000],
+  it("propose la super promo d'ouverture : 1 semaine à 1 000 FCFA, 1 mois à 3 000 FCFA", () => {
+    expect(SUBSCRIPTION_PLANS.map((p) => [p.id, p.price, p.days])).toEqual([
+      ["week", 1000, 7],
+      ["month", 3000, 30],
     ]);
-    expect(findPlan("week").days).toBe(7);
-    expect(findPlan("month").days).toBe(30);
+    expect(planOffer(findPlan("week"))).toBe("1 semaine : 1 000 FCFA (super promo d'ouverture)");
+    expect(planOffer(findPlan("month"))).toBe("1 mois : 3 000 FCFA (super promo d'ouverture)");
   });
 
-  it("accorde 48 h pour la formule 1 jour pendant la promo de lancement", () => {
-    expect(findPlan("day").days).toBe(2);
-    expect(planOffer(findPlan("day"))).toBe("1 jour : 1 000 FCFA (promo de lancement : 48 h)");
-    expect(planOffer(findPlan("month"))).toBe("30 jours : 15 000 FCFA");
-  });
-
-  it("retombe sur la formule 1 jour pour un identifiant inconnu", () => {
-    expect(findPlan("inconnu").id).toBe("day");
-    expect(findPlan(null).id).toBe("day");
+  it("retombe sur la formule d'entrée pour « day » (anciens liens) ou un identifiant inconnu", () => {
+    expect(findPlan("day").id).toBe("week");
+    expect(findPlan("inconnu").id).toBe("week");
+    expect(findPlan(null).price).toBe(1000);
   });
 
   it("ajoute les jours de la formule choisie", () => {
@@ -111,9 +105,9 @@ describe("inscription sans essai gratuit", () => {
     expect(newDemandAccess(NOW, { notified: true })).toEqual({ trial_ends_at: NOW.toISOString(), expiry_notified_at: NOW.toISOString() });
   });
 
-  it("garde la promo : 1 000 FCFA donnent 48 h", () => {
-    expect(findPlan("day")).toMatchObject({ price: 1000, days: 2 });
-    expect(extendPaidUntil({ ...newDemandAccess(NOW), paid_until: null }, NOW, findPlan("day").days)).toBe(hours(48));
+  it("garde la promo d'ouverture : 1 000 FCFA donnent 1 semaine", () => {
+    expect(findPlan("day")).toMatchObject({ price: 1000, days: 7 });
+    expect(extendPaidUntil({ ...newDemandAccess(NOW), paid_until: null }, NOW, findPlan("day").days)).toBe(hours(7 * 24));
   });
 
   it("reconnaît un inscrit qui n'a jamais eu d'accès", () => {
