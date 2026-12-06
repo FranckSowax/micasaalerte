@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Search,
   Brain,
-  MessageSquare,
+  Bell,
   ArrowRight,
   MapPinned,
   Copy,
@@ -22,7 +22,7 @@ import {
 const STEPS = [
   { icon: SlidersHorizontal, title: "Vous fixez vos critères", desc: "Budget, quartiers ou rayon autour d'un point, type de bien, nombre de chambres : votre recherche en une minute." },
   { icon: Search, title: "Nous surveillons pour vous", desc: "Groupes Facebook, pages d'agents et comptes TikTok sont lus en continu ; l'IA comprend chaque annonce, même écrite sur la vidéo." },
-  { icon: MessageSquare, title: "Les annonces arrivent sur WhatsApp", desc: "Dès qu'une annonce correspond, vous êtes prévenu sur WhatsApp et la retrouvez dans votre espace, avec photos et carte." },
+  { icon: Bell, title: "Une notification sur votre téléphone", desc: "Dès qu'une annonce correspond, l'app vous envoie une notification et vous la retrouvez dans votre espace, avec photos et carte." },
 ];
 
 const BENEFITS = [
@@ -35,7 +35,7 @@ const BENEFITS = [
 ];
 
 const INCLUDED = [
-  { icon: MessageSquare, title: "Alertes WhatsApp en temps réel", desc: "Chaque nouvelle annonce qui vous correspond arrive sur votre WhatsApp, sans application à installer." },
+  { icon: Bell, title: "Notifications sur votre téléphone", desc: "L'app s'installe en une minute sur Android comme sur iPhone, depuis le navigateur, sans passer par un store." },
   { icon: Smartphone, title: "Annonces Facebook et TikTok", desc: "Groupes, pages d'agents et comptes TikTok sont surveillés en continu, même quand l'annonce est écrite sur la vidéo." },
   { icon: SlidersHorizontal, title: "Critères : quartier, budget, type", desc: "Vous fixez votre budget, vos quartiers et le type de bien : seules les annonces qui collent vous sont envoyées." },
   { icon: MapPinned, title: "Espace personnel et carte", desc: "Retrouvez vos annonces, triez-les et situez-les sur la carte, depuis votre téléphone." },
