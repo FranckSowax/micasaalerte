@@ -1,14 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ExternalLink, Flag, MapPin, MessageCircle, Phone, Play, SlidersHorizontal, Sparkles, Heart, Wallet, X } from "lucide-react";
+import { Bell, Download, ExternalLink, Flag, MapPin, MessageCircle, Phone, Play, Share, SlidersHorizontal, Sparkles, Heart, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-// Découverte de l'espace client à la première visite : 5 cartes courtes qui montrent les vrais
+// Découverte de l'espace client à la première visite : 6 cartes courtes qui montrent les vrais
 // boutons. Mémorisée sur le téléphone (rien en base) ; le bouton « Aide » la relance.
 
-/** Clé du « déjà vu » sur le téléphone. */
-export const ONBOARDING_KEY = "mca-decouverte-vue";
+/**
+ * Clé du « déjà vu » sur le téléphone.
+ * WHY: suffixe « -2 » depuis le passage aux notifications. Les abonnés qui avaient vu l'ancienne
+ * découverte (alertes sur WhatsApp) la revoient une fois, pour apprendre à activer les notifications.
+ */
+export const ONBOARDING_KEY = "mca-decouverte-vue-2";
 
 /** Copie visuelle d'un bouton de l'espace client (non cliquable). */
 // Mêmes couleurs que dans l'espace client (voir app/c/[token]/page.tsx).
@@ -50,8 +54,30 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
     body: (
       <div className="space-y-3 text-[15px] leading-relaxed">
         <p>Les annonces qui correspondent à votre recherche arrivent ici. Vous êtes prévenu par une <b>notification</b> sur votre téléphone, au plus une fois par heure, de 6 h à 23 h.</p>
-        <p className="rounded-lg bg-primary/10 px-3 py-2 text-primary">🔒 Ce lien est personnel : il ne fonctionne que sur ce téléphone.</p>
+        <p className="rounded-lg bg-primary/10 px-3 py-2 text-primary">
+          🔒 Votre espace est personnel : il ne s&apos;ouvre que sur ce téléphone. Pour y revenir depuis un autre appareil, connectez-vous avec un code reçu par e-mail.
+        </p>
       </div>
+    ),
+  },
+  {
+    emoji: "🔔",
+    title: "Activez les notifications",
+    body: (
+      <ul className="space-y-3">
+        <Line chip={<Chip tone="primary" icon={<Bell className={icon} />}>Activer les notifications</Chip>}>
+          En haut de votre espace. Touchez ce bouton, puis « Autoriser » : chaque nouvelle annonce arrive sur ce téléphone, avec son prix et son quartier.
+        </Line>
+        <Line chip={<Chip icon={<Download className={icon} />}>Installer l&apos;application</Chip>}>
+          Ajoute Mi Casa à votre écran d&apos;accueil, comme une application.
+        </Line>
+        <Line chip={<Chip icon={<Share className={icon} />}>Sur iPhone</Chip>}>
+          Dans Safari, touchez Partager, puis « Sur l&apos;écran d&apos;accueil ». Ouvrez ensuite Mi Casa depuis l&apos;écran d&apos;accueil et activez les notifications.
+        </Line>
+        <li className="rounded-lg bg-amber-100 px-3 py-2 text-[15px] leading-snug text-[#7A4A00]">
+          Sans les notifications, vous n&apos;êtes pas prévenu : vos nouvelles annonces vous attendent ici, dans votre espace.
+        </li>
+      </ul>
     ),
   },
   {
@@ -116,7 +142,7 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
 ];
 
 /**
- * Fenêtre de découverte (5 étapes). S'affiche quand `open` est vrai ; `onClose` la referme et
+ * Fenêtre de découverte (6 étapes). S'affiche quand `open` est vrai ; `onClose` la referme et
  * mémorise qu'elle a été vue.
  *
  * @example <ClientOnboarding open={showTour} onClose={() => setShowTour(false)} />
