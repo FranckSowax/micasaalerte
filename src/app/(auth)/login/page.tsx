@@ -8,12 +8,18 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, MessageCircle } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 
-/** Connexion par code WhatsApp : l'abonné arrive dans son espace, l'agent dans l'administration (email en secours). */
+/**
+ * Connexion par code reçu par e-mail : l'abonné arrive dans son espace, l'agent dans l'administration
+ * (mot de passe en secours). Un ancien abonné, inscrit avec son seul numéro, rattache ici son adresse.
+ */
 export default function LoginPage() {
-  const [mode, setMode] = useState<"whatsapp" | "email">("whatsapp");
-  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [mode, setMode] = useState<"code" | "password">("code");
+  const [step, setStep] = useState<"address" | "code">("address");
+  const [codeEmail, setCodeEmail] = useState("");
+  // Ancien abonné : numéro de son inscription, à rattacher à son adresse.
+  const [linking, setLinking] = useState(false);
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
@@ -44,11 +50,11 @@ export default function LoginPage() {
     e?.preventDefault();
     setLoading(true); setError(""); setInfo("");
     try {
-      const { ok, data } = await post("/api/auth/otp/request", { phone });
+      const { ok, data } = await post("/api/auth/otp/request", linking ? { email: codeEmail, phone } : { email: codeEmail });
       if (ok) {
         setStep("code");
         setCode("");
-        setInfo(data.message || "Code envoyé sur WhatsApp.");
+        setInfo(data.message || "Code envoyé par e-mail.");
       } else {
         setError(data.error || "Envoi impossible");
       }
@@ -71,7 +77,7 @@ export default function LoginPage() {
     setLoading(false);
   };
 
-  const handleEmailLogin = async (e: React.FormEvent) => {
+  const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true); setError(""); setInfo("");
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -90,8 +96,8 @@ export default function LoginPage() {
     });
   };
 
-  const switchMode = (next: "whatsapp" | "email") => {
-    setMode(next); setStep("phone"); setError(""); setInfo("");
+  const switchMode = (next: "code" | "password") => {
+    setMode(next); setStep("address"); setError(""); setInfo("");
   };
 
   return (
@@ -103,40 +109,67 @@ export default function LoginPage() {
           </Link>
           <CardTitle className="text-xl">Connexion</CardTitle>
           <CardDescription>
-            {mode === "whatsapp" ? "Recevez un code de connexion sur votre WhatsApp" : "Accès agent : email et mot de passe"}
+            {mode === "code" ? "Recevez un code de connexion par e-mail" : "Accès agent : e-mail et mot de passe"}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {error && <div className="p-3 mb-4 rounded-md bg-destructive/10 text-destructive text-sm" role="alert">{error}</div>}
           {info && <div className="p-3 mb-4 rounded-md bg-primary/10 text-primary text-sm" role="status">{info}</div>}
 
-          {mode === "whatsapp" && step === "phone" && (
+          {mode === "code" && step === "address" && (
             <form onSubmit={requestCode} className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium" htmlFor="login-phone">Numéro WhatsApp</label>
+                <label className="text-sm font-medium" htmlFor="login-code-email">Adresse e-mail</label>
                 <Input
-                  id="login-phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="+24177000000"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  id="login-code-email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  placeholder="votre@email.com"
+                  value={codeEmail}
+                  onChange={(e) => setCodeEmail(e.target.value)}
                   required
                 />
-                <p className="text-xs text-muted-foreground">Le numéro utilisé à votre inscription, avec l&apos;indicatif du pays.</p>
               </div>
+
+              {linking && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium" htmlFor="login-phone">Numéro de votre inscription</label>
+                  <Input
+                    id="login-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="+24177000000"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    required
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Le numéro WhatsApp donné à votre inscription, avec l&apos;indicatif du pays. Votre adresse e-mail sera rattachée à votre compte.
+                  </p>
+                </div>
+              )}
+
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <MessageCircle className="h-4 w-4 mr-2" />}
+                {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Mail className="h-4 w-4 mr-2" />}
                 Recevoir le code
               </Button>
+
+              <button
+                type="button"
+                className="block w-full text-center text-sm text-primary hover:underline"
+                onClick={() => { setLinking(!linking); setError(""); setInfo(""); }}
+              >
+                {linking ? "J'ai déjà enregistré mon adresse e-mail" : "Inscrit avec votre numéro WhatsApp ? Ajoutez votre e-mail"}
+              </button>
             </form>
           )}
 
-          {mode === "whatsapp" && step === "code" && (
+          {mode === "code" && step === "code" && (
             <form onSubmit={verifyCode} className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium" htmlFor="login-code">Code reçu sur WhatsApp</label>
+                <label className="text-sm font-medium" htmlFor="login-code">Code reçu par e-mail</label>
                 <Input
                   id="login-code"
                   inputMode="numeric"
@@ -150,15 +183,15 @@ export default function LoginPage() {
                   autoFocus
                   required
                 />
-                <p className="text-xs text-muted-foreground">Envoyé au {phone}. Valable 5 minutes.</p>
+                <p className="text-xs text-muted-foreground">Envoyé à {codeEmail}. Valable 5 minutes. Pensez à regarder vos courriers indésirables.</p>
               </div>
               <Button type="submit" className="w-full" disabled={loading || code.length !== 6}>
                 {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Se connecter
               </Button>
               <div className="flex justify-between text-sm">
-                <button type="button" className="text-primary hover:underline" onClick={() => { setStep("phone"); setError(""); setInfo(""); }}>
-                  Changer de numéro
+                <button type="button" className="text-primary hover:underline" onClick={() => { setStep("address"); setError(""); setInfo(""); }}>
+                  Changer d&apos;adresse
                 </button>
                 <button type="button" className="text-primary hover:underline disabled:opacity-50" disabled={loading} onClick={() => requestCode()}>
                   Renvoyer le code
@@ -167,10 +200,10 @@ export default function LoginPage() {
             </form>
           )}
 
-          {mode === "email" && (
-            <form onSubmit={handleEmailLogin} className="space-y-4">
+          {mode === "password" && (
+            <form onSubmit={handlePasswordLogin} className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium" htmlFor="login-email">Email</label>
+                <label className="text-sm font-medium" htmlFor="login-email">E-mail</label>
                 <Input id="login-email" type="email" autoComplete="email" placeholder="votre@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
               </div>
               <div className="space-y-2">
@@ -195,8 +228,8 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <Button variant="outline" className="w-full" onClick={() => switchMode(mode === "whatsapp" ? "email" : "whatsapp")}>
-            {mode === "whatsapp" ? "Accès agent par email" : "Se connecter par WhatsApp"}
+          <Button variant="outline" className="w-full" onClick={() => switchMode(mode === "code" ? "password" : "code")}>
+            {mode === "code" ? "Accès agent par mot de passe" : "Recevoir un code par e-mail"}
           </Button>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">

@@ -356,6 +356,10 @@ export interface ClientDemand {
   id: string;
   user_id: string;
   client_phone: string;
+  /** Adresse e-mail (minuscules) : connexion par code. Absente des inscriptions d'avant l'e-mail. */
+  client_email?: string | null;
+  /** Date de rattachement de l'adresse par un ancien abonné, depuis la page de connexion. */
+  email_linked_at?: string | null;
   client_name: string | null;
   is_active: boolean;
   filter_type_offre: string[];

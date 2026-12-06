@@ -1,54 +1,66 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isEmailConfigured, sendEmail } from "@/lib/email";
+import { isValidEmail, maskEmail, messageToEmail, normalizeEmail } from "@/lib/email-format";
 import { formatLoginCodeMessage, generateCode, isValidPhone, normalizePhone, OTP_COOKIE, OTP_TTL_MS, sealChallenge } from "@/lib/login-otp";
-import { clientExists, findAgentByPhone, otpSecret } from "@/lib/login-otp-server";
+import { clientExists, findAgentByEmail, findLinkableDemand, otpSecret } from "@/lib/login-otp-server";
 import { checkRateLimit, getClientIp } from "@/lib/request-limit";
-import { isNotOnWhatsApp, isWahaConfigured, sendWhatsAppMessage } from "@/lib/whatsapp";
 
-// Connexion, étape 1 : envoi d'un code à 6 chiffres sur WhatsApp.
-// Reçoivent un code : l'agent (numéro de ses Paramètres) et l'abonné déjà inscrit.
+// Connexion, étape 1 : envoi d'un code à 6 chiffres par e-mail.
+// Reçoivent un code : l'agent (adresse de son compte), l'abonné dont l'adresse est enregistrée,
+// le nouvel inscrit (signup), et l'ancien abonné inscrit avec son seul numéro, qui rattache son
+// adresse à son inscription (phone).
 
 export const dynamic = "force-dynamic";
 
-const PER_PHONE = 3; // codes par quart d'heure et par numéro : évite d'inonder un WhatsApp
+const PER_EMAIL = 3; // codes par quart d'heure et par adresse : évite d'inonder une boîte
 const PER_IP = 10;
 const QUARTER_MS = 15 * 60_000;
 const HOUR_MS = 60 * 60_000;
 
-const SIGNUPS_PER_HOUR = 60; // tous visiteurs confondus : l'inscription écrit à des numéros inconnus
+const SIGNUPS_PER_HOUR = 60; // tous visiteurs confondus : l'inscription écrit à des adresses inconnues
 
 const RequestSchema = z.object({
-  phone: z.string().max(30),
-  // Inscription d'un nouvel abonné : le code part vers un numéro encore inconnu, pour prouver qu'il est bien le sien.
+  email: z.string().max(254),
+  // Inscription d'un nouvel abonné : le code part vers une adresse encore inconnue, pour prouver qu'elle est bien la sienne.
   signup: z.boolean().optional(),
+  // Ancien abonné : numéro de son inscription, à rattacher à cette adresse.
+  phone: z.string().max(30).optional(),
 });
 
-// Réponse identique que le numéro soit enregistré ou non : on ne révèle pas qui a un compte.
-const GENERIC = { success: true, message: "Si ce numéro est enregistré, un code vient d'être envoyé sur WhatsApp." };
+// Réponses identiques que le compte existe ou non : on ne révèle pas qui est inscrit.
+const GENERIC = { success: true, message: "Si cette adresse est enregistrée, un code vient de lui être envoyé." };
+const GENERIC_LINK = {
+  success: true,
+  message: "Si ce numéro est inscrit et n'a pas encore d'adresse e-mail, un code vient d'être envoyé à votre adresse.",
+};
 
 export async function POST(request: Request) {
   const parsed = RequestSchema.safeParse(await request.json().catch(() => null));
-  const phone = normalizePhone(parsed.success ? parsed.data.phone : "");
-  if (!isValidPhone(phone)) return NextResponse.json({ error: "Numéro WhatsApp invalide" }, { status: 400 });
+  const email = normalizeEmail(parsed.success ? parsed.data.email : "");
+  if (!isValidEmail(email)) return NextResponse.json({ error: "Adresse e-mail invalide" }, { status: 400 });
+
+  const linkPhone = parsed.success && parsed.data.phone ? normalizePhone(parsed.data.phone) : "";
+  if (linkPhone && !isValidPhone(linkPhone)) return NextResponse.json({ error: "Numéro invalide. Format : +24177123456" }, { status: 400 });
 
   const byIp = checkRateLimit(`otp:ip:${getClientIp(request)}`, PER_IP, HOUR_MS);
-  const byPhone = checkRateLimit(`otp:phone:${phone}`, PER_PHONE, QUARTER_MS);
-  if (!byIp.allowed || !byPhone.allowed) {
+  const byEmail = checkRateLimit(`otp:email:${email}`, PER_EMAIL, QUARTER_MS);
+  if (!byIp.allowed || !byEmail.allowed) {
     return NextResponse.json({ error: "Trop de demandes. Réessayez dans quelques minutes." }, { status: 429 });
   }
 
   const secret = otpSecret();
-  if (!secret || !isWahaConfigured()) {
-    return NextResponse.json({ error: "Connexion par WhatsApp indisponible pour le moment." }, { status: 503 });
+  if (!secret || !isEmailConfigured()) {
+    return NextResponse.json({ error: "Connexion par e-mail indisponible pour le moment." }, { status: 503 });
   }
 
   const signup = parsed.success && parsed.data.signup === true;
-  const isClient = await clientExists(phone);
+  const isClient = await clientExists(email);
   if (signup) {
     if (isClient) {
       return NextResponse.json(
-        { error: "Ce numéro est déjà inscrit. Connectez-vous pour ouvrir votre espace.", code: "exists" },
+        { error: "Cette adresse est déjà inscrite. Connectez-vous pour ouvrir votre espace.", code: "exists" },
         { status: 409 }
       );
     }
@@ -57,28 +69,22 @@ export async function POST(request: Request) {
     }
   }
 
-  const known = signup || isClient || (await findAgentByPhone(phone)) !== null;
+  // Rattachement : seulement pour une adresse encore inconnue et une inscription sans adresse.
+  const linking = !signup && !!linkPhone && !isClient && (await findLinkableDemand(linkPhone)) !== null;
+  const known = signup || isClient || linking || (await findAgentByEmail(email)) !== null;
   const code = generateCode();
-  const { cookie } = sealChallenge(phone, code, secret);
+  const { cookie } = sealChallenge(email, code, secret, Date.now(), linking ? linkPhone : undefined);
 
   if (known) {
-    const sent = await sendWhatsAppMessage(phone, formatLoginCodeMessage(code));
+    const sent = await sendEmail(email, messageToEmail(formatLoginCodeMessage(code)));
     // WHY: on prévient plutôt que de laisser la personne attendre un code qui ne viendra pas ;
-    // cela ne trahit l'existence du compte que pendant une panne de WhatsApp.
-    if (!sent.success && isNotOnWhatsApp(sent.error)) {
-      return NextResponse.json(
-        {
-          error: "Ce numéro n'a pas de compte WhatsApp. Vérifiez-le, ou saisissez le numéro sur lequel vous avez WhatsApp.",
-          code: "not_on_whatsapp",
-        },
-        { status: 422 }
-      );
-    }
+    // cela ne trahit l'existence du compte que pendant une panne de l'envoi d'e-mails.
     if (!sent.success) {
-      return NextResponse.json({ error: "WhatsApp ne répond pas. Réessayez dans quelques minutes." }, { status: 502 });
+      console.error(`Login code email failed (${maskEmail(email)}):`, sent.error);
+      return NextResponse.json({ error: "L'e-mail n'a pas pu partir. Réessayez dans quelques minutes." }, { status: 502 });
     }
   }
-  // Numéro inconnu : un défi est posé quand même, avec un code que personne ne reçoit.
+  // Adresse inconnue : un défi est posé quand même, avec un code que personne ne reçoit.
 
   (await cookies()).set(OTP_COOKIE, cookie, {
     httpOnly: true,
@@ -87,5 +93,6 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: Math.floor(OTP_TTL_MS / 1000),
   });
-  return NextResponse.json(signup ? { success: true, message: "Un code vient d'être envoyé sur votre WhatsApp." } : GENERIC);
+  if (signup) return NextResponse.json({ success: true, message: "Un code vient d'être envoyé à votre adresse e-mail." });
+  return NextResponse.json(linkPhone ? GENERIC_LINK : GENERIC);
 }

@@ -3,6 +3,7 @@ import { fetchAllowedAgentIds } from "@/lib/agent-access";
 import { checkRateLimit, getClientIp } from "@/lib/request-limit";
 import { BUDGET_ISSUE, budgetIsCoherent, CRITERIA_FIELD_MESSAGES, criteriaShape, criteriaToRow } from "@/lib/demand-schema";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
+import { isValidEmail, normalizeEmail } from "@/lib/email-format";
 import { checkCode, normalizePhone, phoneLookupVariants, OTP_COOKIE, OTP_MAX_ATTEMPTS, OTP_TTL_MS, readChallenge } from "@/lib/login-otp";
 import { otpSecret } from "@/lib/login-otp-server";
 import { pickForDemand } from "@/lib/selection";
@@ -37,7 +38,13 @@ const DemandSchema = z
       .string()
       .transform((v) => normalizePhone(v))
       .pipe(z.string().regex(/^\d{8,15}$/)),
-    // Code reçu sur WhatsApp : prouve que le numéro appartient bien à la personne qui s'inscrit.
+    // Adresse e-mail, en minuscules : identifiant de connexion et destination des alertes.
+    client_email: z
+      .string()
+      .max(254)
+      .transform((v) => normalizeEmail(v))
+      .pipe(z.string().refine(isValidEmail)),
+    // Code reçu par e-mail : prouve que l'adresse appartient bien à la personne qui s'inscrit.
     code: z.string().trim().regex(/^\d{6}$/),
     ...criteriaShape,
   })
@@ -46,7 +53,8 @@ const DemandSchema = z
 const FIELD_MESSAGES: Record<string, string> = {
   userId: "Lien invalide",
   client_name: "Prénom trop long (80 caractères maximum)",
-  client_phone: "Numéro WhatsApp invalide. Format : +24177123456",
+  client_phone: "Numéro de téléphone invalide. Format : +24177123456",
+  client_email: "Adresse e-mail invalide",
   code: "Le code comporte 6 chiffres.",
   ...CRITERIA_FIELD_MESSAGES,
 };
@@ -91,7 +99,7 @@ export async function POST(request: Request) {
   );
   if (!accountCheck.allowed) return tooManyRequests(accountCheck.retryAfterSeconds);
 
-  // Le code doit avoir été envoyé à ce numéro précis (défi signé déposé par /api/auth/otp/request).
+  // Le code doit avoir été envoyé à cette adresse précise (défi signé déposé par /api/auth/otp/request).
   const otpCookie = (await cookies()).get(OTP_COOKIE)?.value;
   const challenge = readChallenge(otpCookie);
   const secret = otpSecret();
@@ -109,8 +117,8 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
-  if (check.challenge.phone !== input.client_phone) {
-    return NextResponse.json({ error: "Le numéro a changé. Demandez un nouveau code." }, { status: 400 });
+  if (check.challenge.to !== input.client_email) {
+    return NextResponse.json({ error: "L'adresse e-mail a changé. Demandez un nouveau code." }, { status: 400 });
   }
 
   const supabase = createServiceClient();
@@ -130,16 +138,21 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   const { filters, zone } = criteriaToRow(input);
 
-  // Numéro déjà inscrit : on ne réécrit pas ses critères depuis le formulaire public. L'abonné se
-  // connecte (code WhatsApp) et les modifie dans son espace. L'essai gratuit ne redémarre donc jamais.
-  const { data: existingRows } = await supabase
-    .from("client_demands")
-    .select("id")
-    .in("client_phone", phoneLookupVariants(input.client_phone))
-    .limit(1);
-  if (existingRows?.length) {
+  // Adresse ou numéro déjà inscrit : on ne réécrit pas ses critères depuis le formulaire public.
+  // L'abonné se connecte (code par e-mail) et les modifie dans son espace. L'essai gratuit ne
+  // redémarre donc jamais. Un ancien abonné (numéro seul) rattache son adresse depuis la connexion.
+  const [{ data: byPhone }, { data: byEmail }] = await Promise.all([
+    supabase.from("client_demands").select("id").in("client_phone", phoneLookupVariants(input.client_phone)).limit(1),
+    supabase.from("client_demands").select("id").eq("client_email", input.client_email).limit(1),
+  ]);
+  if (byPhone?.length || byEmail?.length) {
     return NextResponse.json(
-      { error: "Ce numéro est déjà inscrit. Connectez-vous pour ouvrir votre espace.", code: "exists" },
+      {
+        error: byEmail?.length
+          ? "Cette adresse est déjà inscrite. Connectez-vous pour ouvrir votre espace."
+          : "Ce numéro est déjà inscrit. Connectez-vous, puis ajoutez votre e-mail avec « Inscrit avec votre numéro WhatsApp ? ».",
+        code: "exists",
+      },
       { status: 409 }
     );
   }
@@ -148,6 +161,7 @@ export async function POST(request: Request) {
   const base = {
     user_id: input.userId,
     client_phone: input.client_phone,
+    client_email: input.client_email,
     client_name: input.client_name || null,
     is_active: true,
     ...filters,
@@ -159,7 +173,7 @@ export async function POST(request: Request) {
   const save = (row: Record<string, unknown>) =>
     supabase.from("client_demands").upsert(row, { onConflict: "user_id,client_phone" }).select("id").single();
 
-  // Le numéro vient d'être prouvé par le code : le lien de l'espace peut être remis à l'écran.
+  // L'adresse vient d'être prouvée par le code : le lien de l'espace peut être remis à l'écran.
   const token = generateAccessToken();
 
   let { data, error } = await save({ ...base, ...zone, access_token: token });
@@ -192,7 +206,7 @@ export async function POST(request: Request) {
   );
   if (convError) console.error("Chatbot conversation upsert failed:", convError.message);
 
-  // Message WhatsApp tout de suite, avec le lien de l'espace et le nombre d'annonces qui
+  // Message de bienvenue tout de suite (par e-mail), avec le lien de l'espace et le nombre d'annonces qui
   // correspondent déjà, quelle que soit l'heure : l'abonné vient de s'inscrire.
   // Sans essai gratuit, ces annonces ne lui sont pas encore livrées : elles le seront à la
   // validation de son premier paiement (voir /api/demands/[id]/subscription).
@@ -215,10 +229,11 @@ export async function POST(request: Request) {
                 welcome: true,
                 activate: SUBSCRIPTION_PLANS.map(planOffer),
               }),
-              { image: await clientLinkImage() }
+              // Bienvenue : seul message qui part par e-mail, l'abonné n'a pas encore l'application.
+              { image: await clientLinkImage(), email: true }
             )
           : { success: false as const, messageId: undefined };
-        if (!sent.success) console.error("Signup WhatsApp message failed");
+        if (!sent.success) console.error("Signup welcome message failed");
         // Invitation à payer déjà envoyée : le cron ne renvoie pas « activez votre accès » dans l'heure.
         else await supabase.from("client_demands").update({ expiry_notified_at: new Date().toISOString() }).eq("id", demand.id);
         firstSelection = picked.length;

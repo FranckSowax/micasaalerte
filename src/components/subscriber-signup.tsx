@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { Nunito_Sans } from "next/font/google";
-import { ArrowLeft, CheckCircle2, Loader2, MessageCircle } from "lucide-react";
+import { ArrowLeft, Bell, CheckCircle2, Loader2 } from "lucide-react";
 import { criteriaError, CriteriaFields, criteriaPayload, criteriaSummary, EMPTY_CRITERIA, type CriteriaValue } from "@/components/criteria-form";
 import { DEFAULT_PLAN, planOffer, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 
-// Inscription d'un nouvel abonné : trois étapes courtes (recherche, budget et lieu, alerte WhatsApp),
-// puis le code reçu sur WhatsApp qui prouve que le numéro est le sien.
+// Inscription d'un nouvel abonné : trois étapes courtes (recherche, budget et lieu, coordonnées),
+// puis le code reçu par e-mail qui prouve que l'adresse est la sienne.
 // Utilisé par /signup (compte principal) et par le lien d'un agent (/demande/[userId]).
 
 const font = Nunito_Sans({ subsets: ["latin"], display: "swap", adjustFontFallback: false });
@@ -18,7 +18,8 @@ type Step = 1 | 2 | 3 | "code" | "done";
 type Reply = { error?: string; code?: string; message?: string; spacePath?: string | null; firstSelection?: number };
 
 const DEFAULT_PHONE = "+241";
-const STEP_TITLES = ["Votre recherche", "Budget et emplacement", "Votre alerte WhatsApp"];
+const STEP_TITLES = ["Votre recherche", "Budget et emplacement", "Vos coordonnées"];
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const FIELD = "h-14 w-full rounded-xl border-2 border-input bg-background px-4 text-lg text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-primary";
 const PRIMARY = "inline-flex items-center justify-center w-full min-h-[58px] rounded-xl bg-primary px-5 text-lg font-bold text-primary-foreground disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 const LINK = "min-h-[48px] inline-flex items-center text-base font-semibold text-primary underline underline-offset-4";
@@ -33,6 +34,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
   const [criteria, setCriteria] = useState<CriteriaValue>(EMPTY_CRITERIA);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState(DEFAULT_PHONE);
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [spacePath, setSpacePath] = useState<string | null>(null);
   const [firstSelection, setFirstSelection] = useState(0);
@@ -44,16 +46,18 @@ export function SubscriberSignup({ userId }: { userId: string }) {
 
   const storageKey = `mca-inscription-${userId}`;
   const phoneDigits = phone.replace(/\D/g, "");
+  const emailClean = email.trim().toLowerCase();
   const offers = SUBSCRIPTION_PLANS.map(planOffer);
   const summary = criteriaSummary(criteria);
 
   // Les réponses sont gardées dans l'onglet : un rechargement de page ne fait rien perdre.
   useEffect(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null") as { criteria?: CriteriaValue; name?: string; phone?: string; step?: number } | null;
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null") as { criteria?: CriteriaValue; name?: string; phone?: string; email?: string; step?: number } | null;
       if (saved?.criteria) setCriteria({ ...EMPTY_CRITERIA, ...saved.criteria });
       if (typeof saved?.name === "string") setName(saved.name);
       if (typeof saved?.phone === "string" && saved.phone) setPhone(saved.phone);
+      if (typeof saved?.email === "string") setEmail(saved.email);
       if (saved?.step === 2 || saved?.step === 3) setStep(saved.step);
     } catch {
       // stockage indisponible ou illisible : on repart d'un formulaire vide
@@ -64,11 +68,11 @@ export function SubscriberSignup({ userId }: { userId: string }) {
   useEffect(() => {
     if (!restored || step === "done") return;
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ criteria, name, phone, step: typeof step === "number" ? step : 3 }));
+      sessionStorage.setItem(storageKey, JSON.stringify({ criteria, name, phone, email, step: typeof step === "number" ? step : 3 }));
     } catch {
       // stockage plein ou refusé : sans conséquence
     }
-  }, [restored, storageKey, criteria, name, phone, step]);
+  }, [restored, storageKey, criteria, name, phone, email, step]);
 
   const go = (next: Step) => {
     setError(""); setInfo(""); setExists(false);
@@ -91,19 +95,20 @@ export function SubscriberSignup({ userId }: { userId: string }) {
   const stepError = (current: Step): string | null => {
     if (current === 1 && criteria.type_offre.length !== 1) return "Indiquez si vous souhaitez louer ou acheter.";
     if (current === 2) return criteriaError(criteria);
-    if (current === 3 && !/^\d{8,15}$/.test(phoneDigits)) return "Indiquez votre numéro WhatsApp pour recevoir les alertes, avec l'indicatif (ex. +241 77 12 34 56).";
+    if (current === 3 && !EMAIL_PATTERN.test(emailClean)) return "Indiquez votre adresse e-mail : votre code de connexion y est envoyé.";
+    if (current === 3 && !/^\d{8,15}$/.test(phoneDigits)) return "Indiquez votre numéro de téléphone, avec l'indicatif (ex. +241 77 12 34 56).";
     return null;
   };
 
-  // Fin de l'étape 3 : un code part sur le WhatsApp indiqué.
+  // Fin de l'étape 3 : un code part à l'adresse e-mail indiquée.
   const requestCode = async () => {
     setError(""); setInfo(""); setExists(false); setLoading(true);
     try {
-      const { ok, data } = await post("/api/auth/otp/request", { phone: phoneDigits, signup: true });
+      const { ok, data } = await post("/api/auth/otp/request", { email: emailClean, signup: true });
       if (ok) {
         setCode("");
         setStep("code");
-        setInfo(data.message || "Code envoyé sur WhatsApp.");
+        setInfo(data.message || "Code envoyé par e-mail.");
         window.scrollTo({ top: 0 });
       } else {
         fail(data, "Envoi du code impossible. Réessayez.");
@@ -126,7 +131,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
     else go((step + 1) as Step);
   };
 
-  // Le code valide le numéro : l'alerte est créée.
+  // Le code valide l'adresse e-mail : l'alerte est créée.
   const confirm = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(""); setInfo(""); setExists(false); setLoading(true);
@@ -135,6 +140,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
         userId,
         client_name: name.trim() || null,
         client_phone: phoneDigits,
+        client_email: emailClean,
         code,
         ...criteriaPayload(criteria),
       });
@@ -176,8 +182,8 @@ export function SubscriberSignup({ userId }: { userId: string }) {
           </li>
         ))}
         <li className="flex items-start gap-3 text-base">
-          <MessageCircle className="h-5 w-5 mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-          <span>Alertes sur WhatsApp, au fil des nouvelles annonces</span>
+          <Bell className="h-5 w-5 mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+          <span>Alertes en notification sur votre téléphone, au fil des nouvelles annonces</span>
         </li>
       </ul>
     </section>
@@ -202,8 +208,8 @@ export function SubscriberSignup({ userId }: { userId: string }) {
           <h1 className="text-2xl font-extrabold">Votre alerte est créée</h1>
           <p className="text-base text-muted-foreground">
             {firstSelection > 0
-              ? `${firstSelection} annonce${firstSelection > 1 ? "s correspondent" : " correspond"} déjà à votre recherche. Le lien de votre espace vient de partir sur WhatsApp au ${phone}.`
-              : `Aucune annonce ne correspond pour l'instant. Le lien de votre espace vient de partir sur WhatsApp au ${phone}.`}{" "}
+              ? `${firstSelection} annonce${firstSelection > 1 ? "s correspondent" : " correspond"} déjà à votre recherche. Le lien de votre espace vient de partir à l'adresse ${emailClean}.`
+              : `Aucune annonce ne correspond pour l'instant. Le lien de votre espace vient de partir à l'adresse ${emailClean}.`}{" "}
             Activez votre accès pour recevoir les annonces : {planOffer(DEFAULT_PLAN)}.
           </p>
         </div>
@@ -222,10 +228,10 @@ export function SubscriberSignup({ userId }: { userId: string }) {
   if (step === "code") {
     return shell(
       <form onSubmit={confirm} className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-4" noValidate>
-        <h1 className="text-2xl font-extrabold">Confirmez votre numéro</h1>
+        <h1 className="text-2xl font-extrabold">Confirmez votre adresse e-mail</h1>
         {alerts}
         <div>
-          <label className="text-base font-semibold block mb-2" htmlFor="signup-code">Code reçu sur WhatsApp</label>
+          <label className="text-base font-semibold block mb-2" htmlFor="signup-code">Code reçu par e-mail</label>
           <input
             id="signup-code"
             inputMode="numeric"
@@ -237,11 +243,11 @@ export function SubscriberSignup({ userId }: { userId: string }) {
             className={`${FIELD} text-center text-2xl tracking-[0.4em]`}
             autoFocus
           />
-          <p className="text-base text-muted-foreground mt-2">Envoyé au {phone}. Valable 5 minutes.</p>
+          <p className="text-base text-muted-foreground mt-2">Envoyé à {emailClean}. Valable 5 minutes. Pensez à regarder vos courriers indésirables.</p>
         </div>
         <button type="submit" className={PRIMARY} disabled={loading || code.length !== 6}>
           {loading && <Loader2 className="h-5 w-5 mr-2 animate-spin" aria-hidden="true" />}
-          Activer mon alerte WhatsApp
+          Activer mon alerte
         </button>
         <div className="flex flex-wrap justify-between gap-x-4">
           <button type="button" className={LINK} onClick={() => go(3)}>Modifier ma demande</button>
@@ -258,7 +264,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
         <header className="text-center space-y-2">
           <h1 className="text-[28px] leading-tight font-extrabold">Créez votre alerte immobilière</h1>
           <p className="text-base text-muted-foreground">
-            Recevez sur WhatsApp les nouvelles annonces Facebook et TikTok qui correspondent à vos critères.
+            Recevez en notification sur votre téléphone les nouvelles annonces Facebook et TikTok qui correspondent à vos critères.
           </p>
           <p className="text-base font-bold">Promo : 48 h d&apos;annonces pour 1 000 FCFA, sans engagement</p>
           <details className="text-left rounded-xl border border-border bg-card px-4">
@@ -294,7 +300,22 @@ export function SubscriberSignup({ userId }: { userId: string }) {
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-4">
             <h2 className="text-xl font-bold leading-tight">Où envoyer vos alertes ?</h2>
             <div>
-              <label className="text-base font-semibold block mb-2" htmlFor="signup-phone">Numéro WhatsApp</label>
+              <label className="text-base font-semibold block mb-2" htmlFor="signup-email">Adresse e-mail</label>
+              <input
+                id="signup-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                maxLength={254}
+                placeholder="votre@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={FIELD}
+              />
+              <p className="text-base text-muted-foreground mt-2">Un code de confirmation y sera envoyé. Elle servira aussi à vous connecter.</p>
+            </div>
+            <div>
+              <label className="text-base font-semibold block mb-2" htmlFor="signup-phone">Numéro de téléphone</label>
               <input
                 id="signup-phone"
                 type="tel"
@@ -305,7 +326,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
                 onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, "").slice(0, 20))}
                 className={FIELD}
               />
-              <p className="text-base text-muted-foreground mt-2">Un code de confirmation y sera envoyé.</p>
+              <p className="text-base text-muted-foreground mt-2">Pour le paiement par Mobile Money et pour vous joindre si besoin.</p>
             </div>
             <div>
               <label className="text-base font-semibold block mb-2" htmlFor="signup-name">Prénom (facultatif)</label>

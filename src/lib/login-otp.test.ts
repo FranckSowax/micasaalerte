@@ -32,14 +32,14 @@ describe("code de connexion", () => {
   });
 
   it("accepte le bon code et rend le numéro du défi", () => {
-    const { cookie } = sealChallenge("24177123456", "042917", SECRET, NOW);
+    const { cookie } = sealChallenge("awa@exemple.test", "042917", SECRET, NOW);
     const check = checkCode(cookie, "042917", SECRET, NOW + 1000);
     expect(check.ok).toBe(true);
-    if (check.ok) expect(check.challenge.phone).toBe("24177123456");
+    if (check.ok) expect(check.challenge.to).toBe("awa@exemple.test");
   });
 
   it("refuse un mauvais code, un code mal formé ou un autre secret", () => {
-    const { cookie } = sealChallenge("24177123456", "042917", SECRET, NOW);
+    const { cookie } = sealChallenge("awa@exemple.test", "042917", SECRET, NOW);
     expect(checkCode(cookie, "042918", SECRET, NOW)).toEqual({ ok: false, reason: "invalid" });
     expect(checkCode(cookie, "42917", SECRET, NOW)).toEqual({ ok: false, reason: "invalid" });
     expect(checkCode(cookie, "042917", "autre-secret", NOW)).toEqual({ ok: false, reason: "invalid" });
@@ -47,20 +47,28 @@ describe("code de connexion", () => {
   });
 
   it("refuse le bon code après 5 minutes", () => {
-    const { cookie } = sealChallenge("24177123456", "042917", SECRET, NOW);
+    const { cookie } = sealChallenge("awa@exemple.test", "042917", SECRET, NOW);
     expect(checkCode(cookie, "042917", SECRET, NOW + OTP_TTL_MS + 1)).toEqual({ ok: false, reason: "expired" });
   });
 
-  it("refuse un cookie dont le numéro a été modifié", () => {
-    const { cookie, challenge } = sealChallenge("24177123456", "042917", SECRET, NOW);
-    const forged = Buffer.from(JSON.stringify({ ...challenge, phone: "24166000000" })).toString("base64url");
+  it("refuse un cookie dont l'adresse a été modifiée", () => {
+    const { cookie, challenge } = sealChallenge("awa@exemple.test", "042917", SECRET, NOW);
+    const forged = Buffer.from(JSON.stringify({ ...challenge, to: "autre@exemple.test" })).toString("base64url");
     expect(checkCode(`${forged}.${cookie.split(".")[1]}`, "042917", SECRET, NOW)).toEqual({ ok: false, reason: "invalid" });
   });
 
+  it("garde le numéro à rattacher, et refuse qu'on l'ajoute ou le change après coup", () => {
+    const { cookie, challenge } = sealChallenge("awa@exemple.test", "042917", SECRET, NOW, "24177000000");
+    expect(readChallenge(cookie)?.linkPhone).toBe("24177000000");
+    const forged = Buffer.from(JSON.stringify({ ...challenge, linkPhone: "24166000000" })).toString("base64url");
+    expect(checkCode(`${forged}.${cookie.split(".")[1]}`, "042917", SECRET, NOW)).toEqual({ ok: false, reason: "invalid" });
+    expect(readChallenge(sealChallenge("awa@exemple.test", "042917", SECRET, NOW).cookie)?.linkPhone).toBeUndefined();
+  });
+
   it("ne révèle pas le code dans le cookie", () => {
-    const { cookie } = sealChallenge("24177123456", "042917", SECRET, NOW);
+    const { cookie } = sealChallenge("awa@exemple.test", "042917", SECRET, NOW);
     expect(Buffer.from(cookie.split(".")[0], "base64url").toString("utf8")).not.toContain("042917");
-    expect(readChallenge(cookie)?.phone).toBe("24177123456");
+    expect(readChallenge(cookie)?.to).toBe("awa@exemple.test");
     expect(readChallenge("illisible")).toBeNull();
   });
 });

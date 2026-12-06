@@ -2,10 +2,10 @@ import { forgetPushDevices } from "@/lib/push";
 import { createHmac } from "crypto";
 import { generateAccessToken } from "@/lib/client-access";
 import { createServiceClient } from "@/lib/supabase/server";
-import { normalizePhone, phoneLookupVariants } from "./login-otp";
+import { phoneLookupVariants } from "./login-otp";
 
-// Partie serveur de la connexion par code WhatsApp : secret de signature, recherche de l'agent
-// (administration) et de l'abonné (espace client).
+// Partie serveur de la connexion par code reçu par e-mail : secret de signature, recherche de
+// l'agent (administration) et de l'abonné (espace client), rattachement d'une ancienne inscription.
 
 export interface OtpAgent {
   id: string;
@@ -27,45 +27,63 @@ export function otpSecret(): string | null {
 }
 
 /**
- * Agent dont le numéro WhatsApp (Paramètres) correspond exactement au numéro saisi.
- * Null si aucun agent, ou plusieurs, portent ce numéro : dans le doute, on n'ouvre aucune session.
+ * Agent dont l'adresse e-mail (compte de l'administration) est exactement celle saisie.
+ * Null si aucun agent, ou plusieurs, portent cette adresse : dans le doute, on n'ouvre aucune session.
  *
- * @example const agent = await findAgentByPhone("24177123456")
+ * @example const agent = await findAgentByEmail("agent@exemple.com")
  */
-export async function findAgentByPhone(phone: string): Promise<OtpAgent | null> {
-  const service = createServiceClient();
-  const { data, error } = await service.from("profiles").select("id, email, whatsapp_phone").not("whatsapp_phone", "is", null).limit(1000);
-  if (error || !data) return null;
-
-  const matches = data.filter(
-    (p) => normalizePhone(p.whatsapp_phone as string | null) === phone && !TECHNICAL_EMAIL.test((p.email as string | null) || "")
-  );
-  if (matches.length !== 1) return null;
-
-  const id = matches[0].id as string;
-  let email = (matches[0].email as string | null) || null;
-  if (!email) {
-    const { data: found } = await service.auth.admin.getUserById(id);
-    email = found?.user?.email || null;
-  }
-  return email && !TECHNICAL_EMAIL.test(email) ? { id, email } : null;
+export async function findAgentByEmail(email: string): Promise<OtpAgent | null> {
+  if (TECHNICAL_EMAIL.test(email)) return null;
+  const { data, error } = await createServiceClient().from("profiles").select("id, email").ilike("email", email.replace(/[\\%_]/g, "\\$&")).limit(2);
+  if (error || data?.length !== 1) return null;
+  return { id: data[0].id as string, email: data[0].email as string };
 }
 
-/** Demande la plus récente d'un abonné pour ce numéro (enregistré en chiffres, parfois avec « + »). */
-async function latestDemandId(phone: string): Promise<string | null> {
-  const service = createServiceClient();
-  const { data } = await service
-    .from("client_demands")
-    .select("id")
-    .in("client_phone", phoneLookupVariants(phone))
-    .order("created_at", { ascending: false })
-    .limit(1);
+/** Demande la plus récente d'un abonné pour cette adresse e-mail (enregistrée en minuscules). */
+async function latestDemandIdByEmail(email: string): Promise<string | null> {
+  const { data } = await createServiceClient().from("client_demands").select("id").eq("client_email", email).order("created_at", { ascending: false }).limit(1);
   return (data?.[0]?.id as string | undefined) ?? null;
 }
 
-/** Ce numéro est-il celui d'un abonné inscrit ? */
-export async function clientExists(phone: string): Promise<boolean> {
-  return (await latestDemandId(phone)) !== null;
+/** Cette adresse est-elle celle d'un abonné inscrit ? */
+export async function clientExists(email: string): Promise<boolean> {
+  return (await latestDemandIdByEmail(email)) !== null;
+}
+
+/**
+ * Inscription d'avant le passage à l'e-mail (numéro seul) qui peut encore recevoir une adresse :
+ * la plus récente pour ce numéro, si elle n'a pas déjà un e-mail.
+ * SECURITY: une inscription qui a déjà une adresse n'est jamais rattachée à une autre par ce chemin.
+ *
+ * @example const demandId = await findLinkableDemand("24177123456")
+ */
+export async function findLinkableDemand(phone: string): Promise<string | null> {
+  const { data } = await createServiceClient()
+    .from("client_demands")
+    .select("id, client_email")
+    .in("client_phone", phoneLookupVariants(phone))
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const row = data?.[0];
+  return row && !row.client_email ? (row.id as string) : null;
+}
+
+/**
+ * Rattache une adresse e-mail prouvée (code validé) à l'inscription de ce numéro, une seule fois.
+ * Renvoie l'identifiant de l'inscription, ou null si elle a reçu une adresse entre-temps.
+ */
+async function linkEmail(phone: string, email: string): Promise<string | null> {
+  const id = await findLinkableDemand(phone);
+  if (!id) return null;
+  const { data, error } = await createServiceClient()
+    .from("client_demands")
+    .update({ client_email: email, email_linked_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("client_email", null)
+    .select("id");
+  if (error || !data?.length) return null;
+  console.log(`[connexion] e-mail rattaché à l'inscription ${id}`);
+  return id;
 }
 
 /**
@@ -73,10 +91,12 @@ export async function clientExists(phone: string): Promise<boolean> {
  * personnel, et l'appareil lié est oublié pour que celui-ci prenne sa place.
  * WHY: même règle que « recevoir un nouveau lien » — l'ancien lien cesse de fonctionner.
  *
- * @example const token = await openClientSpace("24177123456"); // puis rediriger vers /c/<token>
+ * `linkPhone` : numéro d'une inscription sans e-mail, à rattacher d'abord à cette adresse.
+ *
+ * @example const token = await openClientSpace("awa@exemple.com"); // puis rediriger vers /c/<token>
  */
-export async function openClientSpace(phone: string): Promise<string | null> {
-  const id = await latestDemandId(phone);
+export async function openClientSpace(email: string, linkPhone?: string): Promise<string | null> {
+  const id = linkPhone ? await linkEmail(linkPhone, email) : await latestDemandIdByEmail(email);
   if (!id) return null;
   const token = generateAccessToken();
   const service = createServiceClient();

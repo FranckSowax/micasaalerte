@@ -337,7 +337,6 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
   const [state, setState] = useState<"loading" | "ready" | "invalid" | "other_device" | "error">("loading");
   const [tab, setTab] = useState<Tab>("new");
   const [busy, setBusy] = useState<string | null>(null);
-  const [relink, setRelink] = useState<"idle" | "sending" | "sent" | "limited">("idle");
   const [panel, setPanel] = useState<"none" | "criteria" | "payment" | "stop">("none");
   const [criteria, setCriteria] = useState<CriteriaValue>(EMPTY_CRITERIA);
   const [plan, setPlan] = useState("day");
@@ -571,7 +570,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
           ok: true,
           text: added > 0
             ? `Critères enregistrés. ${added} annonce${added > 1 ? "s correspondent" : " correspond"} déjà à votre nouvelle recherche.`
-            : "Critères enregistrés. Aucune annonce récente ne correspond pour l'instant : les prochaines arriveront sur WhatsApp.",
+            : "Critères enregistrés. Aucune annonce récente ne correspond pour l'instant : les prochaines vous seront signalées par notification.",
         });
         setTab("new");
         await load();
@@ -611,7 +610,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
       if (res.ok) {
         setPanel("none");
         setManualPay(false);
-        setNotice({ ok: true, text: "Paiement déclaré. Dès qu'il est vérifié, vous recevez un message WhatsApp et votre abonnement démarre." });
+        setNotice({ ok: true, text: "Paiement déclaré. Dès qu'il est vérifié, vous recevez une notification et votre abonnement démarre." });
         await load();
       } else {
         const data = await res.json().catch(() => ({}));
@@ -666,7 +665,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
       if (res.ok) {
         setPanel("none");
         setSpace((s) => (s ? { ...s, sending: false } : s));
-        setNotice({ ok: true, text: "Envois arrêtés. Vous ne recevrez plus de messages WhatsApp. Vos annonces restent ici." });
+        setNotice({ ok: true, text: "Envois arrêtés. Vous ne recevrez plus de messages. Vos annonces restent ici." });
       } else {
         const data = await res.json().catch(() => ({}));
         setNotice({ ok: false, text: data.error || "Impossible d'arrêter les envois pour le moment." });
@@ -675,16 +674,6 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
       setNotice({ ok: false, text: "Connexion impossible. Réessayez." });
     }
     setSaving(false);
-  };
-
-  const askNewLink = async () => {
-    setRelink("sending");
-    try {
-      const res = await fetch(`/api/client/${params.token}/relink`, { method: "POST" });
-      setRelink(res.status === 429 ? "limited" : "sent");
-    } catch {
-      setRelink("idle");
-    }
   };
 
   const counts = useMemo(() => {
@@ -753,24 +742,17 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
               <>
                 <h1 className="text-xl font-bold">Ce lien est déjà utilisé sur un autre appareil</h1>
                 <p className="text-muted-foreground text-sm">
-                  Votre lien est personnel et ne fonctionne que sur l&apos;appareil qui l&apos;a ouvert en premier. Si c&apos;est bien le vôtre, recevez un
-                  nouveau lien sur votre numéro WhatsApp.
+                  Votre lien est personnel et ne fonctionne que sur l&apos;appareil qui l&apos;a ouvert en premier. Si c&apos;est bien le vôtre,
+                  reconnectez-vous ici avec un code reçu par e-mail.
                 </p>
-                {relink === "sent" ? (
-                  <p className="text-sm text-primary">Si ce lien est valide, un nouveau lien vient d&apos;être envoyé sur WhatsApp.</p>
-                ) : relink === "limited" ? (
-                  <p className="text-sm text-destructive">Trop de demandes. Réessayez dans une heure.</p>
-                ) : (
-                  <Button onClick={askNewLink} disabled={relink === "sending"} className="w-full">
-                    {relink === "sending" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <MessageCircle className="h-4 w-4 mr-2" />}
-                    Recevoir un nouveau lien sur WhatsApp
-                  </Button>
-                )}
+                <a href="/login" className="inline-flex items-center justify-center h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium w-full">
+                  Me connecter avec un code
+                </a>
               </>
             ) : state === "invalid" ? (
               <>
                 <h1 className="text-xl font-bold">Lien invalide ou expiré</h1>
-                <p className="text-muted-foreground text-sm">Utilisez le dernier lien reçu sur WhatsApp, ou reconnectez-vous avec un code.</p>
+                <p className="text-muted-foreground text-sm">Reconnectez-vous avec un code reçu par e-mail.</p>
                 <a href="/login" className="inline-flex items-center justify-center h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium w-full">
                   Me connecter
                 </a>
@@ -804,7 +786,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
           </Button>
         </header>
 
-        {/* Application installable et notifications d'annonces (à la place du message WhatsApp). */}
+        {/* Application installable et notifications : seul canal qui prévient l'abonné de ses nouvelles annonces. */}
         <PushPrompt token={params.token} />
 
         {space.subscription && (() => {
@@ -822,7 +804,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                     {stopped ? "Envois arrêtés" : sub.unlimited ? "Accès illimité" : sub.status === "trial" ? "Essai gratuit" : sub.status === "active" ? "Abonnement actif" : sub.neverActive ? "Accès à activer" : "Accès terminé"}
                   </Badge>
                   {stopped ? (
-                    <p className="text-sm">Vous ne recevez plus de nouvelles annonces ni de messages WhatsApp. Pour les relancer, contactez Mi Casa.</p>
+                    <p className="text-sm">Vous ne recevez plus de nouvelles annonces ni de messages. Pour les relancer, contactez Mi Casa.</p>
                   ) : (
                   <p className="text-sm">
                     {sub.status === "trial" && until && `Jusqu'au ${until}. Ensuite : ${price}.`}
@@ -843,7 +825,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                 )}
 
                 {sub.pendingPayment && (
-                  <p className="text-sm text-primary">Paiement déclaré, en attente de validation. Vous serez prévenu sur WhatsApp.</p>
+                  <p className="text-sm text-primary">Paiement déclaré, en attente de validation. Vous serez prévenu par notification.</p>
                 )}
 
                 <div className="flex flex-wrap gap-2">
@@ -867,7 +849,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                   <div className="space-y-3 rounded-2xl border border-[#E9C9C0] bg-[#F7E9E4] p-4" role="group" aria-label="Arrêter les envois">
                     <p className="text-sm font-semibold text-[#2D2420]">Arrêter les envois ?</p>
                     <p className="text-sm text-[#6B615B]">
-                      Vous ne recevrez plus de nouvelles annonces ni de messages WhatsApp. Vos annonces restent dans votre espace.
+                      Vous ne recevrez plus de nouvelles annonces ni de messages. Vos annonces restent dans votre espace.
                       Pour relancer les envois, il faudra contacter Mi Casa.
                     </p>
                     <div className="grid grid-cols-2 gap-2 max-[359px]:grid-cols-1">
@@ -1115,7 +1097,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
           <Card>
             <CardContent className="p-8 text-center text-muted-foreground text-sm">
               {tab === "new"
-                ? "Aucune annonce pour vous pour le moment. Vous recevrez un message WhatsApp dès qu'une annonce correspondra à votre recherche."
+                ? "Aucune annonce pour vous pour le moment. Vous serez prévenu dès qu'une annonce correspondra à votre recherche."
                 : tab === "check"
                   ? "Aucune annonce à vérifier. Ici arrivent les annonces qui correspondent à votre recherche mais à qui il manque une information, comme le prix."
                 : tab === "kept"

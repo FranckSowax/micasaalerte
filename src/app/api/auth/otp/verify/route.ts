@@ -2,13 +2,14 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkCode, OTP_COOKIE, OTP_MAX_ATTEMPTS, OTP_TTL_MS, readChallenge } from "@/lib/login-otp";
-import { findAgentByPhone, openClientSpace, otpSecret } from "@/lib/login-otp-server";
+import { findAgentByEmail, openClientSpace, otpSecret } from "@/lib/login-otp-server";
 import { checkRateLimit, getClientIp } from "@/lib/request-limit";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
-// Connexion, étape 2 : vérification du code reçu sur WhatsApp.
-// - numéro d'un agent  → session Supabase (administration), redirection vers /admin/dashboard ;
-// - numéro d'un abonné → son espace client s'ouvre sur cet appareil, redirection vers /c/<lien>.
+// Connexion, étape 2 : vérification du code reçu par e-mail.
+// - adresse d'un agent  → session Supabase (administration), redirection vers /admin/dashboard ;
+// - adresse d'un abonné → son espace client s'ouvre sur cet appareil, redirection vers /c/<lien> ;
+// - ancien abonné (numéro seul) → son adresse est rattachée à son inscription, puis son espace s'ouvre.
 
 export const dynamic = "force-dynamic";
 
@@ -54,12 +55,13 @@ export async function POST(request: Request) {
   }
   if (usedNonces.has(challenge.nonce)) return fail("Code déjà utilisé. Demandez un nouveau code.", 401, true);
 
-  const phone = check.challenge.phone;
-  const agent = await findAgentByPhone(phone);
+  const { to: email, linkPhone } = check.challenge;
+  // Un rattachement concerne toujours un abonné, jamais un compte d'agent.
+  const agent = linkPhone ? null : await findAgentByEmail(email);
 
   if (!agent) {
     // Pas un agent : c'est un abonné, on ouvre son espace client sur cet appareil.
-    const token = await openClientSpace(phone);
+    const token = await openClientSpace(email, linkPhone);
     if (!token) return fail("Code incorrect.", 401);
     return done(challenge.nonce, `/c/${token}`);
   }
@@ -72,14 +74,14 @@ export async function POST(request: Request) {
   const tokenHash = link?.properties?.hashed_token;
   if (linkError || !tokenHash) {
     console.error("OTP login link failed:", linkError?.message);
-    return fail("Connexion impossible. Utilisez la connexion par email.", 500);
+    return fail("Connexion impossible. Utilisez la connexion par mot de passe.", 500);
   }
 
   const supabase = await createClient();
   const { error: sessionError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
   if (sessionError) {
     console.error("OTP login session failed:", sessionError.message);
-    return fail("Connexion impossible. Utilisez la connexion par email.", 500);
+    return fail("Connexion impossible. Utilisez la connexion par mot de passe.", 500);
   }
 
   return done(challenge.nonce, "/admin/dashboard");

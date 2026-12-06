@@ -1,4 +1,5 @@
 import { cardPlace, cardPrice, cardTitle } from "@/lib/client-card";
+import { firstUsefulLine } from "@/lib/email-format";
 
 // Contenu des notifications envoyées à l'application de l'abonné (PWA). Fonctions pures :
 // l'envoi lui-même est dans lib/push.ts.
@@ -82,6 +83,26 @@ export function summaryNotification(count: number, link: string): PushPayload {
     body: count > 1 ? `${count} autres annonces correspondent à votre recherche.` : "Une autre annonce correspond à votre recherche.",
     url: link,
     tag: "resume",
+  };
+}
+
+const FIRST_LINK = /https:\/\/[^\s]+/;
+const MAX_BODY = 160;
+
+/**
+ * Notification tirée d'un message écrit (fin d'accès, paiement confirmé…) : sa première phrase
+ * utile, et son premier lien comme page à ouvrir (à défaut, la porte d'entrée de l'application).
+ *
+ * @example messageNotification("*Mi Casa Gabon*\n\nBonjour Awa,\nVotre accès est ouvert.\nhttps://site/c/jeton").body
+ * // "Votre accès est ouvert."
+ */
+export function messageNotification(message: string): PushPayload {
+  const body = firstUsefulLine(message) || "Vous avez un nouveau message.";
+  return {
+    title: "Mi Casa Gabon",
+    body: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY - 1)}…` : body,
+    url: FIRST_LINK.exec(message)?.[0] ?? "/espace",
+    tag: "message",
   };
 }
 

@@ -2,11 +2,11 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { clientLink, generateAccessToken, isValidToken } from "@/lib/client-access";
 import { forgetPushDevices } from "@/lib/push";
 import { checkRateLimit, getClientIp } from "@/lib/request-limit";
-import { formatClientLinkMessage, sendWhatsAppMessage, clientLinkImage } from "@/lib/whatsapp";
+import { formatClientLinkMessage, sendWhatsAppMessage, clientLinkImage, messagingChannel } from "@/lib/whatsapp";
 import { NextResponse } from "next/server";
 
-// Lien ouvert sur un autre appareil : on en envoie un NOUVEAU sur le numéro WhatsApp
-// du titulaire. L'ancien lien cesse de fonctionner, où qu'il ait été transféré.
+// Lien ouvert sur un autre appareil : on en envoyait un NOUVEAU au titulaire, sur WhatsApp.
+// Depuis le retrait de WhatsApp, la route ne fait plus rien : l'abonné se reconnecte par code. L'ancien lien cesse de fonctionner, où qu'il ait été transféré.
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ const PER_IP = 6;
 const HOUR_MS = 60 * 60_000;
 
 // Réponse identique que le lien existe ou non : on ne révèle rien à qui teste des jetons.
-const GENERIC = { success: true, message: "Si ce lien est valide, un nouveau lien vient d'être envoyé sur WhatsApp." };
+const GENERIC = { success: true, message: "Reconnectez-vous avec un code reçu par e-mail." };
 
 export async function POST(request: Request, props: { params: Promise<{ token: string }> }) {
   const params = await props.params;
@@ -35,6 +35,9 @@ export async function POST(request: Request, props: { params: Promise<{ token: s
     .maybeSingle();
 
   if (!demand?.client_phone) return NextResponse.json(GENERIC);
+  // WHY: sans WhatsApp, un nouveau lien ne peut plus être remis à l'abonné. On ne coupe donc pas
+  // l'ancien : il se reconnecte avec un code reçu par e-mail (page de connexion).
+  if (messagingChannel() === "app") return NextResponse.json(GENERIC);
 
   const token = generateAccessToken();
   const { error } = await supabase.from("client_demands").update({ access_token: token, device_hash: null }).eq("id", demand.id);

@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Bell, BellRing, Download, Loader2, Share } from "lucide-react";
 
 // Application et notifications de l'espace abonné : installation sur l'écran d'accueil, et
-// abonnement de l'appareil aux notifications d'annonces (à la place du message WhatsApp).
+// abonnement de l'appareil aux notifications d'annonces (seul canal qui prévient l'abonné).
 
 /** Clé de la mémoire du navigateur lue par /espace, la porte d'entrée de l'application installée. */
 const STORE_KEY = "mca_space_token";
@@ -126,7 +126,7 @@ export function PushPrompt({ token }: { token: string }) {
       setSubscribed(true);
       setMessage(
         data.tested === false
-          ? { ok: false, text: "Notifications activées, mais la notification d'essai n'est pas partie. Vous continuerez à recevoir le message WhatsApp si besoin." }
+          ? { ok: false, text: "Notifications activées, mais la notification d'essai n'est pas partie. Réessayez dans quelques minutes." }
           : { ok: true, text: "C'est activé : une notification d'essai vient de partir." }
       );
     } catch {
@@ -147,7 +147,7 @@ export function PushPrompt({ token }: { token: string }) {
         await subscription.unsubscribe();
       }
       setSubscribed(false);
-      setMessage({ ok: true, text: "Notifications désactivées. Vos annonces vous seront de nouveau signalées sur WhatsApp." });
+      setMessage({ ok: true, text: "Notifications désactivées. Vous ne serez plus prévenu de vos nouvelles annonces : elles restent visibles dans votre espace." });
     } catch {
       setMessage({ ok: false, text: "Désactivation impossible. Réessayez." });
     } finally {
@@ -180,7 +180,7 @@ export function PushPrompt({ token }: { token: string }) {
                   ? "Chaque nouvelle annonce arrive sur ce téléphone, avec son prix et son quartier."
                   : showIos
                     ? "Sur iPhone, ajoutez d'abord Mi Casa à votre écran d'accueil."
-                    : "Chaque nouvelle annonce arrive sur ce téléphone avec son prix et son quartier, sans attendre le message WhatsApp."}
+                    : "Sans les notifications, vous n'êtes pas prévenu de vos nouvelles annonces. Activez-les pour les recevoir sur ce téléphone, avec leur prix et leur quartier."}
               </p>
             </div>
           </div>

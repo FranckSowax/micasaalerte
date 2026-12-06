@@ -31,7 +31,7 @@ export default function SpaceEntryPage() {
       {missing ? (
         <div className="max-w-sm space-y-4">
           <h1 className="text-xl font-bold">Mi Casa Gabon</h1>
-          <p className="text-sm text-muted-foreground">Ouvrez le dernier lien reçu sur WhatsApp, ou reconnectez-vous avec un code.</p>
+          <p className="text-sm text-muted-foreground">Reconnectez-vous avec un code reçu par e-mail.</p>
           <a href="/login" className="inline-flex items-center justify-center h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium w-full">
             Me connecter
           </a>

@@ -143,6 +143,13 @@ export default function ClientsPage() {
     setAdding(false);
   };
 
+  /** Retire l'adresse d'un abonné (rattachement contesté) : son espace est fermé jusqu'à un nouveau rattachement. */
+  const handleUnlinkEmail = async (id: string) => {
+    if (!confirm("Retirer l'e-mail de cet abonné ? Il devra rattacher une adresse à nouveau pour se connecter.")) return;
+    await supabase.from("client_demands").update({ client_email: null, email_linked_at: null, device_hash: null }).eq("id", id);
+    fetchDemands();
+  };
+
   const handleDelete = async (id: string) => {
     if (!confirm("Supprimer ce client ?")) return;
     await fetch(`/api/demands/${id}`, { method: "DELETE" });
@@ -281,6 +288,20 @@ export default function ClientsPage() {
                       <span>{d.client_phone}</span>
                       <span className="mx-1">|</span>
                       <span>Inscrit {formatDate(d.created_at)}</span>
+                    </div>
+                    {/* Adresse e-mail : identifiant de connexion. « Rattachée » = ajoutée par l'abonné lui-même depuis la connexion. */}
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground mb-2">
+                      {d.client_email ? (
+                        <>
+                          <span>{d.client_email}</span>
+                          {d.email_linked_at && <Badge variant="outline" className="text-xs">Rattachée le {formatDate(d.email_linked_at)}</Badge>}
+                          <button type="button" className="text-xs text-destructive hover:underline" onClick={() => handleUnlinkEmail(d.id)}>
+                            Retirer l&apos;e-mail
+                          </button>
+                        </>
+                      ) : (
+                        <span>Pas encore d&apos;e-mail : ne peut pas se connecter par code</span>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {d.filter_type_offre?.map(o => <Badge key={o} variant="outline" className="text-xs capitalize">{o}</Badge>)}

@@ -49,7 +49,7 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
     title: "Bienvenue sur Mi Casa Gabon 🇬🇦",
     body: (
       <div className="space-y-3 text-[15px] leading-relaxed">
-        <p>Les annonces qui correspondent à votre recherche arrivent ici. Vous êtes prévenu sur <b>WhatsApp</b>, au plus une fois par heure, de 6 h à 23 h.</p>
+        <p>Les annonces qui correspondent à votre recherche arrivent ici. Vous êtes prévenu par une <b>notification</b> sur votre téléphone, au plus une fois par heure, de 6 h à 23 h.</p>
         <p className="rounded-lg bg-primary/10 px-3 py-2 text-primary">🔒 Ce lien est personnel : il ne fonctionne que sur ce téléphone.</p>
       </div>
     ),
@@ -108,7 +108,7 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
         </Line>
         <Line chip={<Chip tone="trial">Promo</Chip>}>La formule 1 jour donne 48 h pour 1 000 FCFA : le compteur indique le temps restant.</Line>
         <Line chip={<Chip icon={<Wallet className={icon} />}>S&apos;abonner</Chip>}>
-          1, 7 ou 30 jours par Airtel Money, avec la référence affichée. Paiement validé : confirmation sur WhatsApp.
+          1, 7 ou 30 jours par Airtel Money, avec la référence affichée. Paiement validé : confirmation par notification.
         </Line>
       </ul>
     ),

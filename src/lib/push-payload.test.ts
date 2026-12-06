@@ -64,3 +64,18 @@ describe("adresse d'abonnement", () => {
     expect(isAllowedPushEndpoint("pas une adresse")).toBe(false);
   });
 });
+
+describe("notification tirée d'un message", () => {
+  it("reprend la première phrase utile et le lien du message", async () => {
+    const { messageNotification } = await import("./push-payload");
+    const n = messageNotification(["*Mi Casa Gabon*", "", "Bonjour Awa,", "Votre accès est ouvert jusqu'au *12 décembre*.", "https://exemple.test/c/jeton"].join("\n"));
+    expect(n).toEqual({ title: "Mi Casa Gabon", body: "Votre accès est ouvert jusqu'au 12 décembre.", url: "https://exemple.test/c/jeton", tag: "message" });
+  });
+
+  it("ouvre la porte d'entrée de l'application quand le message n'a pas de lien, et coupe un texte trop long", async () => {
+    const { messageNotification } = await import("./push-payload");
+    expect(messageNotification("Bonjour,").url).toBe("/espace");
+    expect(messageNotification("Bonjour,").body).toBe("Vous avez un nouveau message.");
+    expect(messageNotification("a".repeat(300)).body).toHaveLength(160);
+  });
+});

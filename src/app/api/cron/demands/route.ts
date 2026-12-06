@@ -2,7 +2,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { fetchAllowedAgentIds } from "@/lib/agent-access";
 import { isExpired } from "@/lib/annonce-lifetime";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
-import { formatAccessEndedMessage, formatClientLinkMessage, sendWhatsAppMessage, isWahaConfigured, clientLinkImage } from "@/lib/whatsapp";
+import { formatAccessEndedMessage, formatClientLinkMessage, sendWhatsAppMessage, isWahaConfigured, clientLinkImage, messagingChannel } from "@/lib/whatsapp";
 import { needsExpiryNotice, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import {
   DEFAULT_MAX_ALERTS_PER_DAY,
@@ -57,7 +57,7 @@ async function handleCron(request: Request) {
   }
 
   if (!isWahaConfigured()) {
-    return NextResponse.json({ error: "WAHA non configuré" }, { status: 503 });
+    return NextResponse.json({ error: "Aucun canal d'envoi configuré (application ou WhatsApp)" }, { status: 503 });
   }
 
   const supabase = createServiceClient();
@@ -187,6 +187,7 @@ async function handleCron(request: Request) {
   // Photo des messages WhatsApp (Paramètres), lue une fois pour toute la tournée.
   const linkImage = await clientLinkImage();
   // Notifications de l'application : actives seulement si les clés VAPID sont configurées.
+  const appChannel = messagingChannel() === "app";
   const vapid = pushConfig();
   const pushSender = vapid ? webPushSender(vapid) : null;
   const byUser = new Map<string, ClientDemand[]>();
@@ -198,8 +199,10 @@ async function handleCron(request: Request) {
   const stats = {
     clients: demands.length,
     messagesSent: 0,
-    /** Abonnés prévenus par une notification de l'application, sans message WhatsApp. */
+    /** Abonnés prévenus par une notification de l'application, sans autre message. */
     pushSent: 0,
+    /** Abonnés dont les annonces ont été ajoutées à l'espace sans notification (application non installée). */
+    unnotified: 0,
     annoncesAdded: 0,
     heldForReview: 0,
     sentForCheck: 0,
@@ -321,13 +324,17 @@ async function handleCron(request: Request) {
 
       // WHY: on envoie d'abord, on enregistre ensuite. Si l'envoi échoue, rien n'est marqué
       // comme reçu et les mêmes annonces seront proposées au passage suivant.
-      // Application installée avec les notifications : une notification par annonce. Sinon, ou si
-      // aucun appareil ne l'a acceptée, le message WhatsApp habituel avec le lien.
+      // Application installée avec les notifications : une notification par annonce.
       const pushed = pushSender ? await pushToDemand(supabase, demand.id, planNotifications(picked, clientLink(token)), pushSender) : null;
       let messageId: string | null = null;
       if (pushed?.delivered) {
         stats.pushSent++;
+      } else if (appChannel) {
+        // WHY: sans WhatsApp, l'espace de l'abonné fait foi. Sans appareil abonné aux notifications,
+        // les annonces y sont ajoutées quand même : il les trouve en l'ouvrant.
+        stats.unnotified++;
       } else {
+        // Ancien canal : le message WhatsApp avec le lien.
         const result = await sendWhatsAppMessage(
           demand.client_phone,
           formatClientLinkMessage({ name: demand.client_name, count: picked.length, link: clientLink(token) }),

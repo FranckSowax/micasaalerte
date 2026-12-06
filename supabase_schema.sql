@@ -814,3 +814,14 @@ CREATE TABLE IF NOT EXISTS public.push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_demand_id ON public.push_subscriptions (demand_id);
 ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- CONNEXION PAR E-MAIL (remplace le code WhatsApp)
+-- client_email    : adresse de l'abonné, en minuscules ; identifiant de connexion, et destination
+--                   du code et du message de bienvenue (les alertes sont des notifications).
+-- email_linked_at : date à laquelle un ancien abonné (inscrit avec son seul numéro) a rattaché
+--                   son adresse depuis la page de connexion. Vide pour une inscription par e-mail.
+-- ============================================================
+ALTER TABLE client_demands ADD COLUMN IF NOT EXISTS client_email TEXT;
+ALTER TABLE client_demands ADD COLUMN IF NOT EXISTS email_linked_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_client_demands_client_email ON client_demands(client_email) WHERE client_email IS NOT NULL;
