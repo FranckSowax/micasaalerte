@@ -1,3 +1,4 @@
+import { annonceLink } from "./client-queue";
 import { cardPlace, cardPrice, cardTitle } from "@/lib/client-card";
 import { firstUsefulLine } from "@/lib/email-format";
 
@@ -70,7 +71,8 @@ export function annonceNotification(a: PushAnnonce, link: string): PushPayload {
   return {
     title: price ? `${title} · ${price}` : title,
     body: cardPlace({ quartier: a.quartier, ville: a.ville, chambres: null }),
-    url: link,
+    // Ouvre l'espace sur cette annonce, à regarder ou à passer.
+    url: annonceLink(link, a.id),
     tag: `annonce-${a.id}`,
     ...(image ? { image } : {}),
   };

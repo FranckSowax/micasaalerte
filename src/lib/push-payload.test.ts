@@ -12,7 +12,7 @@ describe("notification d'une annonce", () => {
     const n = annonceNotification(annonce(), LINK);
     expect(n.title).toMatch(/^Appartement 3 chambres · 250.000 FCFA$/);
     expect(n.body).toBe("Angondjé, Akanda");
-    expect(n.url).toBe(LINK);
+    expect(n.url).toBe(`${LINK}?annonce=a1`);
     expect(n.tag).toBe("annonce-a1");
     expect(n.image).toBeUndefined();
   });

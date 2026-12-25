@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Download, ExternalLink, Flag, MapPin, MessageCircle, Phone, Play, Share, SlidersHorizontal, Sparkles, Heart, Wallet, X } from "lucide-react";
+import { Bell, Download, Eye, Flag, MapPin, MessageCircle, Phone, Share, SlidersHorizontal, Sparkles, Heart, User, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 // Découverte de l'espace client à la première visite : 6 cartes courtes qui montrent les vrais
@@ -66,7 +66,7 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
     body: (
       <ul className="space-y-3">
         <Line chip={<Chip tone="primary" icon={<Bell className={icon} />}>Activer les notifications</Chip>}>
-          En haut de votre espace. Touchez ce bouton, puis « Autoriser » : chaque nouvelle annonce arrive sur ce téléphone, avec son prix et son quartier.
+          Dans « Mon compte ». Touchez ce bouton, puis « Autoriser » : chaque nouvelle annonce arrive sur ce téléphone, avec son prix et son quartier.
         </Line>
         <Line chip={<Chip icon={<Download className={icon} />}>Installer l&apos;application</Chip>}>
           Ajoute Mi Casa à votre écran d&apos;accueil, comme une application.
@@ -81,34 +81,28 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
     ),
   },
   {
-    emoji: "🗂️",
-    title: "Vos 3 onglets",
+    emoji: "👀",
+    title: "Regarder ou passer",
     body: (
       <ul className="space-y-3">
-        <Line chip={<Chip tone="primary">Pour vous</Chip>}>Les annonces qui correspondent à vos critères.</Line>
-        <Line chip={<Chip>À vérifier</Chip>}>Il manque une information, souvent le prix : appelez l&apos;annonceur pour la confirmer.</Line>
-        <Line chip={<Chip>Mes annonces</Chip>}>Celles que vous avez triées : « Gardées » ou « Écartées », au choix. Dans « Écartées », « Supprimer » efface l&apos;annonce.</Line>
-        <Line chip={<Chip tone="amber" icon={<Sparkles className={icon} />}>Nouvelle annonce</Chip>}>Arrivée depuis votre dernière visite.</Line>
+        <Line chip={<Chip tone="olive" icon={<Eye className={icon} />}>Regarder</Chip>}>
+          L&apos;annonce est gardée et le contact s&apos;affiche : WhatsApp, téléphone, ou l&apos;annonce d&apos;origine s&apos;il n&apos;y a pas de numéro.
+        </Line>
+        <Line chip={<Chip icon={<X className={icon} />}>Passer</Chip>}>
+          Vous passez à la suivante. Dites pourquoi en un geste (prix, quartier…) : <b>la sélection apprend de vos réponses</b>. « Annuler » la remet en place.
+        </Line>
+        <Line chip={<Chip icon={<Flag className={icon} />}>Arnaque</Chip>}>Après « Passer ». Après 5 signalements, l&apos;annonce est retirée pour tous.</Line>
       </ul>
     ),
   },
   {
-    emoji: "🏡",
-    title: "Sur chaque annonce",
+    emoji: "🗂️",
+    title: "Votre espace",
     body: (
       <ul className="space-y-3">
-        <Line chip={<span className="flex flex-wrap gap-2"><Chip tone="dark" icon={<Play className={icon} />}>Voir la vidéo</Chip><Chip tone="facebook" icon={<ExternalLink className={icon} />}>Voir l&apos;annonce</Chip></span>}>
-          Sur la photo : la publication d&apos;origine, sur TikTok ou Facebook.
-        </Line>
-        <Line chip={<Chip tone="olive" icon={<MessageCircle className={icon} />}>Demander une visite</Chip>}>
-          Le message WhatsApp est déjà écrit : vous n&apos;avez qu&apos;à l&apos;envoyer. Prix absent ? Le bouton propose de le demander. À votre retour, on vous demande où vous en êtes.
-        </Line>
-        <Line chip={<Chip tone="green" icon={<Heart className={icon} />}>Ça m&apos;intéresse</Chip>}>L&apos;annonce passe dans « Mes annonces ».</Line>
-        <Line chip={<Chip tone="red" icon={<X className={icon} />}>Pas pour moi</Chip>}>
-          Dites pourquoi (le prix, le quartier, le type de bien…) : <b>la sélection apprend de vos réponses</b>. « Annuler » la remet en place.
-        </Line>
-        <Line chip={<Chip icon={<Flag className={icon} />}>C&apos;est une arnaque</Chip>}>Dans « Pas pour moi ». Après 5 signalements, l&apos;annonce est retirée pour tous.</Line>
-        <Line chip={<Chip>Votre choix</Chip>}>Vous changez d&apos;avis ? Appuyez de nouveau sur votre choix.</Line>
+        <Line chip={<Chip icon={<Sparkles className={icon} />}>À voir</Chip>}>Toutes les annonces à regarder ou à passer. « À vérifier » : il manque une information, souvent le prix.</Line>
+        <Line chip={<Chip icon={<Heart className={icon} />}>Mes annonces</Chip>}>Celles que vous avez gardées, avec leur contact, et celles que vous avez passées.</Line>
+        <Line chip={<Chip icon={<User className={icon} />}>Mon compte</Chip>}>Vos critères, votre abonnement et les notifications.</Line>
       </ul>
     ),
   },
@@ -118,9 +112,9 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
     body: (
       <ul className="space-y-3">
         <Line chip={<span className="flex flex-wrap gap-2"><Chip icon={<Phone className={icon} />}>Appeler</Chip><Chip icon={<MessageCircle className={icon} />}>WhatsApp</Chip></span>}>
-          Vous joignez l&apos;annonceur, sans intermédiaire.
+          Vous joignez l&apos;annonceur, sans intermédiaire. Le message WhatsApp est déjà écrit. À votre retour, on vous demande où vous en êtes.
         </Line>
-                <Line chip={<Chip icon={<MapPin className={icon} />}>Voir sur la carte</Chip>}>Situez les annonces de l&apos;onglet ouvert.</Line>
+        <Line chip={<Chip icon={<MapPin className={icon} />}>Carte</Chip>}>Situez les annonces de la liste.</Line>
       </ul>
     ),
   },

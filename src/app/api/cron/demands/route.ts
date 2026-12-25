@@ -19,6 +19,7 @@ import { messageToEmail } from "@/lib/email-format";
 import { isAuthorizedCron } from "@/lib/cron-auth";
 import { applyLearning } from "@/lib/learning";
 import { pushConfig, pushToDemand, webPushSender } from "@/lib/push";
+import { annonceLink } from "@/lib/client-queue";
 import { planNotifications } from "@/lib/push-payload";
 import { loadLearnedProfile } from "@/lib/selection";
 import { normalizeText } from "@/lib/extraction";
@@ -340,7 +341,7 @@ async function handleCron(request: Request) {
         // aucun signal ne part. Sans appareil abonné aux notifications, un e-mail le prévient.
         const plan = planAlertEmail(demand.client_email, sends || [], picked.length, now);
         const mail = plan
-          ? await sendEmail(plan.to, messageToEmail(formatClientLinkMessage({ name: demand.client_name, count: plan.count, link: clientLink(token) })))
+          ? await sendEmail(plan.to, messageToEmail(formatClientLinkMessage({ name: demand.client_name, count: plan.count, link: annonceLink(clientLink(token), picked[0].id) })))
           : null;
         if (mail?.success) {
           messageId = emailMessageId(mail.messageId);

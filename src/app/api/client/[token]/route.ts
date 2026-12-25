@@ -1,5 +1,6 @@
 import { authorizeClient, withDeviceCookie } from "@/lib/client-auth";
 import { CLIENT_ACTIONS, decisionRow, STATUS_BY_ACTION } from "@/lib/client-decision";
+import { gateContact, hideContacts, type ContactFields } from "@/lib/contact-gate";
 import { sendVisibility } from "@/lib/send-visibility";
 import { CRITERIA_FIELD_MESSAGES, CriteriaSchema, criteriaToRow } from "@/lib/demand-schema";
 import { DEFAULT_RADIUS_KM, locateAnnonce, locatePlace } from "@/lib/geo";
@@ -39,6 +40,15 @@ type Row = Record<string, unknown>;
 function digits(value: unknown): string | null {
   const d = typeof value === "string" ? value.replace(/\D/g, "") : "";
   return d.length >= 8 ? d : null;
+}
+
+function contactOf(annonce: Row): ContactFields {
+  const url = annonce.fb_post_url;
+  return {
+    telephone: digits(annonce.telephone),
+    whatsapp: digits(annonce.whatsapp),
+    postUrl: typeof url === "string" && /^https?:\/\//.test(url) ? url : null,
+  };
 }
 
 export async function GET(request: Request, props: { params: Promise<{ token: string }> }) {
@@ -106,16 +116,15 @@ export async function GET(request: Request, props: { params: Promise<{ token: st
       ville: annonce.ville,
       chambres: annonce.nb_chambres,
       meuble: annonce.meuble,
-      resume: annonce.ai_summary,
+      resume: typeof annonce.ai_summary === "string" ? (clientStatus === "kept" ? annonce.ai_summary : hideContacts(annonce.ai_summary)) : null,
       image: Array.isArray(annonce.raw_images) ? (annonce.raw_images[0] ?? null) : null,
       // Toutes les photos collectées (6 au plus), pour la galerie.
       images: Array.isArray(annonce.raw_images)
         ? (annonce.raw_images as unknown[]).filter((u): u is string => typeof u === "string" && u.startsWith("https://")).slice(0, MAX_PER_ANNONCE)
         : [],
-      postUrl: annonce.fb_post_url,
       source: String(annonce.fb_post_id || "").startsWith("tiktok_") ? "tiktok" : "facebook",
-      telephone: digits(annonce.telephone),
-      whatsapp: digits(annonce.whatsapp),
+      // Contact envoyé seulement si l'annonce est gardée (« Regarder »), voir lib/contact-gate.
+      ...gateContact(clientStatus, contactOf(annonce)),
       publishedAt: annonce.fb_posted_at,
       geo: point && point.precision !== "ville" ? { lat: point.lat, lon: point.lon, lieu: point.lieu } : null,
     });
@@ -196,13 +205,13 @@ export async function POST(request: Request, props: { params: Promise<{ token: s
   const row = decisionRow(parsed.data.action, parsed.data.feedback, new Date().toISOString());
   const feedback = (row.client_feedback as string | null | undefined) ?? null;
   const save = (values: Record<string, unknown>) =>
-    supabase.from("client_demand_sends").update(values).eq("demand_id", demand.id as string).eq("annonce_id", parsed.data.annonceId);
+    supabase.from("client_demand_sends").update(values).eq("demand_id", demand.id as string).eq("annonce_id", parsed.data.annonceId).select("annonce_id");
 
-  let { error } = await save(row);
+  let { data: saved, error } = await save(row);
   // Colonne client_feedback absente (script SQL pas encore relancé) : la décision est enregistrée sans l'avis.
   if (error && "client_feedback" in row) {
     const { client_feedback: _ignored, ...decision } = row;
-    ({ error } = await save(decision));
+    ({ data: saved, error } = await save(decision));
   }
 
   if (error) {
@@ -212,7 +221,21 @@ export async function POST(request: Request, props: { params: Promise<{ token: s
   // Cinq abonnés différents (AUTO_WITHDRAW_AT) signalent la même annonce : elle est retirée chez tous, sans attendre l'agent.
   if (isReport(feedback)) await autoWithdraw(supabase, parsed.data.annonceId);
 
-  return withDeviceCookie(NextResponse.json({ success: true, status: STATUS_BY_ACTION[parsed.data.action] }), newDeviceId);
+  // WHY: le contact n'est rendu que pour une annonce réellement envoyée à cet abonné ; sinon un
+  // identifiant d'annonce suffirait à obtenir n'importe quel numéro.
+  if (!saved?.length) return NextResponse.json({ error: "Annonce introuvable" }, { status: 404 });
+
+  let contact: (ContactFields & { resume: string | null }) | null = null;
+  if (parsed.data.action === "keep") {
+    const { data: annonce, error: readError } = await supabase.from("annonces").select("telephone, whatsapp, fb_post_url, ai_summary").eq("id", parsed.data.annonceId).maybeSingle();
+    if (readError || !annonce) {
+      console.error("Client contact read failed:", readError?.message ?? "annonce introuvable");
+      return NextResponse.json({ error: "Contact indisponible" }, { status: 500 });
+    }
+    contact = { ...contactOf(annonce as Row), resume: (annonce.ai_summary as string | null) ?? null };
+  }
+
+  return withDeviceCookie(NextResponse.json({ success: true, status: STATUS_BY_ACTION[parsed.data.action], contact }), newDeviceId);
 }
 
 /** Retire l'annonce (statut « archived ») si le seuil de signalements est atteint. Sans effet sinon. */
