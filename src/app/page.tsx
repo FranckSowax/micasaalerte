@@ -121,7 +121,7 @@ export default async function LandingPage() {
           <h2 className="text-3xl font-bold text-center mb-12">
             Comment ça marche ?
           </h2>
-          {/* Vidéo de présentation (46 s, sans voix : tout est écrit à l'écran), avec l'installation et les notifications. Rien n'est téléchargé avant la lecture. */}
+          {/* Vidéo de présentation (44 s, avec voix off), avec l'installation et les notifications. Rien n'est téléchargé avant la lecture. */}
           <Reveal className="max-w-4xl mx-auto mb-14">
           <div className="overflow-hidden rounded-2xl border border-border shadow-2xl bg-black">
             <video
@@ -131,7 +131,7 @@ export default async function LandingPage() {
               controls
               playsInline
               preload="none"
-              aria-label="Mi Casa Gabon en 46 secondes : créer son alerte, installer l'application et recevoir les notifications"
+              aria-label="Mi Casa Gabon en 44 secondes : créer son alerte, installer l'application et recevoir les notifications"
             />
           </div>
           </Reveal>
