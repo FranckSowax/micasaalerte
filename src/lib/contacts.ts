@@ -57,6 +57,9 @@ export function normalizePhone(raw: string): string | null {
       const national = gabonNational(digits.slice(GABON.length));
       return national ? `+${GABON}${national}` : null;
     }
+    // « +77 16 35 94 » : l'indicatif 241 a été oublié. Aucun numéro étranger n'est aussi court avec ces préfixes.
+    const forgotten = digits.length === 8 ? gabonNational(digits) : null;
+    if (forgotten) return `+${GABON}${forgotten}`;
     return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
   }
 

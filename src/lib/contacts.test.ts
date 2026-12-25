@@ -13,6 +13,7 @@ describe("normalizePhone", () => {
     ["07 12 34 56", "+24177123456"], // ancienne numérotation à 8 chiffres
     ["06-12-34-56", "+24166123456"],
     ["011 44 55 66", "+24111445566"], // fixe
+    ["+77123456", "+24177123456"], // indicatif 241 oublié
     ["+33 6 12 34 56 78", "+33612345678"],
   ])("normalise %s", (input, expected) => {
     expect(normalizePhone(input)).toBe(expected);
