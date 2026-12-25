@@ -1,16 +1,16 @@
 // Abonnement d'un client, payé avant de recevoir les annonces.
-// Depuis le 06/12/2026, super promo d'ouverture : 1 semaine pour 1 000 FCFA, 1 mois pour 3 000 FCFA.
+// Depuis le 25/12/2026, promo à prix unique : 1 semaine pour 1 000 FCFA, seule formule proposée.
 // Hors promo : 1 jour, 7 jours ou 30 jours. Plus d'essai gratuit depuis le 29/11/2026 ; les essais
 // déjà commencés vont à leur terme (statut « trial »).
 // Règles pures (sans base ni réseau) pour être testées et partagées entre le cron,
 // l'espace client et l'écran d'administration.
 
 /**
- * Super promo d'ouverture : 1 semaine à 1 000 FCFA et 1 mois à 3 000 FCFA, la formule 1 jour disparaît.
+ * Promo à prix unique : 1 semaine à 1 000 FCFA, sans autre formule.
  * Passer à false pour revenir aux formules 1 jour / 7 jours / 30 jours.
  */
 export const OPENING_PROMO = true;
-const PROMO_NOTE = "Super promo d'ouverture";
+const PROMO_NOTE = "Promo prix unique";
 
 export interface SubscriptionPlan {
   id: "day" | "week" | "month";
@@ -29,12 +29,11 @@ const REGULAR_PLANS: readonly SubscriptionPlan[] = [
 
 const PROMO_PLANS: readonly SubscriptionPlan[] = [
   { id: "week", label: "1 semaine", price: 1000, days: 7, note: PROMO_NOTE },
-  { id: "month", label: "1 mois", price: 3000, days: 30, note: PROMO_NOTE },
 ];
 
 export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = OPENING_PROMO ? PROMO_PLANS : REGULAR_PLANS;
 
-/** Identifiants acceptés par les API : « day » reste accepté (anciens liens) et retombe sur la formule d'entrée. */
+/** Identifiants acceptés par les API : « day » et « month » restent acceptés (anciennes pages) et retombent sur la formule d'entrée. */
 export const PLAN_IDS = ["day", "week", "month"] as const;
 export const DEFAULT_PLAN = SUBSCRIPTION_PLANS[0];
 
@@ -64,12 +63,12 @@ export function findPlan(id: string | null | undefined): SubscriptionPlan {
 /**
  * Formule en une ligne, pour les écrans et les messages WhatsApp.
  *
- * @example planOffer(findPlan("week")) // "1 semaine : 1 000 FCFA (super promo d'ouverture)"
+ * @example planOffer(findPlan("week")) // "1 semaine : 1 000 FCFA (promo prix unique)"
  */
 export function planOffer(plan: SubscriptionPlan): string {
   // Espace simple comme séparateur de milliers : lisible partout, y compris sur WhatsApp.
   const price = plan.price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  const promo = plan.note === PROMO_NOTE ? " (super promo d'ouverture)" : "";
+  const promo = plan.note === PROMO_NOTE ? " (promo prix unique)" : "";
   return `${plan.label} : ${price} FCFA${promo}`;
 }
 

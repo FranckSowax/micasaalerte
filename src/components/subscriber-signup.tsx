@@ -6,7 +6,8 @@ import Link from "next/link";
 import { Nunito_Sans } from "next/font/google";
 import { ArrowLeft, Bell, CheckCircle2, Loader2 } from "lucide-react";
 import { criteriaError, CriteriaFields, criteriaPayload, criteriaSummary, EMPTY_CRITERIA, type CriteriaValue } from "@/components/criteria-form";
-import { DEFAULT_PLAN, planOffer, SUBSCRIPTION_PLANS } from "@/lib/subscription";
+import { InAppNotice } from "@/components/in-app-notice";
+import { DEFAULT_PLAN, planOffer } from "@/lib/subscription";
 
 // Inscription d'un nouvel abonné : trois étapes courtes (recherche, budget et lieu, coordonnées),
 // puis le code reçu par e-mail qui prouve que l'adresse est la sienne.
@@ -47,7 +48,6 @@ export function SubscriberSignup({ userId }: { userId: string }) {
   const storageKey = `mca-inscription-${userId}`;
   const phoneDigits = phone.replace(/\D/g, "");
   const emailClean = email.trim().toLowerCase();
-  const offers = SUBSCRIPTION_PLANS.map(planOffer);
   const summary = criteriaSummary(criteria);
 
   // Les réponses sont gardées dans l'onglet : un rechargement de page ne fait rien perdre.
@@ -215,7 +215,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
         </div>
         {recap}
         {spacePath ? (
-          <a href={spacePath} className={PRIMARY}>Ouvrir mon espace</a>
+          <a href={spacePath} className={PRIMARY}>Activer mon accès</a>
         ) : (
           <Link href="/login" className={PRIMARY}>Me connecter à mon espace</Link>
         )}
@@ -262,20 +262,13 @@ export function SubscriberSignup({ userId }: { userId: string }) {
     <form onSubmit={next} className="space-y-5 pb-36" noValidate>
       {step === 1 && (
         <header className="text-center space-y-2">
+          <InAppNotice />
           <h1 className="text-[28px] leading-tight font-extrabold">Créez votre alerte immobilière</h1>
           <p className="text-base text-muted-foreground">
             Recevez en notification sur votre téléphone les nouvelles annonces Facebook et TikTok qui correspondent à vos critères.
           </p>
-          <p className="text-base font-bold">Super promo d&apos;ouverture : 1 semaine d&apos;annonces pour 1 000 FCFA, sans engagement</p>
-          <details className="text-left rounded-xl border border-border bg-card px-4">
-            <summary className="min-h-[48px] flex items-center cursor-pointer text-base font-semibold text-primary">Voir les tarifs</summary>
-            <ul className="pb-3 space-y-1 text-base">
-              {offers.map((offer) => <li key={offer}>{offer}</li>)}
-            </ul>
-            <p className="pb-4 text-base text-muted-foreground">
-              Rien n&apos;est prélevé automatiquement : vous choisissez une formule et payez par Mobile Money depuis votre espace, une fois votre alerte créée.
-            </p>
-          </details>
+          <p className="text-base font-bold">Promo : 1 000 FCFA pour 1 semaine d&apos;annonces, prix unique et sans engagement</p>
+          <p className="text-base text-muted-foreground">Créer l&apos;alerte est gratuit. Vous payez ensuite par Airtel Money ou Moov Money.</p>
           <p className="text-base text-muted-foreground">
             Déjà inscrit ? <Link href="/login" className="font-semibold text-primary underline underline-offset-4">Me connecter</Link>
           </p>

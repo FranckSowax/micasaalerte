@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { isInAppBrowser } from "@/lib/browser-env";
 import { Bell, BellRing, Download, Loader2, Share } from "lucide-react";
 
 // Application et notifications de l'espace abonné : installation sur l'écran d'accueil, et
@@ -22,7 +23,7 @@ interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
-type Support = "ok" | "ios-install" | "none";
+type Support = "ok" | "ios-install" | "in-app" | "none";
 
 /** Clé VAPID (base64 pour adresse) au format attendu par le navigateur. */
 function toKey(base64Url: string): BufferSource {
@@ -35,6 +36,7 @@ function toKey(base64Url: string): BufferSource {
 
 function detectSupport(): Support {
   if ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) return "ok";
+  if (isInAppBrowser(navigator.userAgent)) return "in-app";
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
   // WHY: sur iPhone, les notifications n'existent que dans l'application ajoutée à l'écran d'accueil.
@@ -164,7 +166,8 @@ export function PushPrompt({ token }: { token: string }) {
   const manifest = <link rel="manifest" href={`/c/${token}/manifest.webmanifest`} />;
   const showPush = info?.enabled && support === "ok";
   const showIos = info?.enabled && support === "ios-install";
-  if (!showPush && !showIos && !installer) return manifest;
+  const showInApp = info?.enabled && support === "in-app";
+  if (!showPush && !showIos && !showInApp && !installer) return manifest;
 
   return (
     <>
@@ -178,6 +181,8 @@ export function PushPrompt({ token }: { token: string }) {
               <p className="text-sm text-muted-foreground">
                 {subscribed
                   ? "Chaque nouvelle annonce arrive sur ce téléphone, avec son prix et son quartier."
+                  : showInApp
+                    ? "Les notifications ne marchent pas dans le navigateur de Facebook ou TikTok. Ouvrez www.micasagabon.com/login dans Chrome (ou Safari sur iPhone) et connectez-vous avec le code reçu par e-mail."
                   : showIos
                     ? "Sur iPhone, ajoutez d'abord Mi Casa à votre écran d'accueil."
                     : "Sans les notifications, vous n'êtes pas prévenu de vos nouvelles annonces. Activez-les pour les recevoir sur ce téléphone, avec leur prix et leur quartier."}

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { Reveal } from "@/components/reveal";
-import { OPENING_PROMO, SUBSCRIPTION_PLANS } from "@/lib/subscription";
+import { landingData } from "@/lib/landing-data";
+import { DEFAULT_PLAN, OPENING_PROMO, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -41,9 +42,16 @@ const INCLUDED = [
   { icon: MapPinned, title: "Espace personnel et carte", desc: "Retrouvez vos annonces, triez-les et situez-les sur la carte, depuis votre téléphone." },
 ];
 
-export default function LandingPage() {
+// Chiffres et exemples relus toutes les 15 minutes.
+export const revalidate = 900;
+
+const fr = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
+const PRICE = fr(DEFAULT_PLAN.price);
+
+export default async function LandingPage() {
+  const data = await landingData();
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background pb-20 sm:pb-0">
       {/* Nav */}
       <nav className="border-b border-border">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
@@ -61,30 +69,49 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      {/* Hero */}
-      <section className="py-20 px-4">
-        <div className="max-w-4xl mx-auto text-center">
-          {OPENING_PROMO && (
-            <Link href="/signup" className="mb-6 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-semibold text-primary ring-1 ring-primary/20">
-              Super promo d&apos;ouverture : 1 semaine d&apos;alertes pour 1 000 FCFA
-            </Link>
-          )}
-          <h1 className="text-4xl sm:text-6xl font-bold mb-6 leading-tight">
-            Ne manquez plus aucune{" "}
-            <span className="text-primary">annonce immobilière</span>
-          </h1>
-          <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Mi Casa Gabon surveille automatiquement les annonces sur Facebook et TikTok, analyse les annonces
-            avec l&apos;IA et vous prévient par une notification sur votre téléphone dès qu&apos;une annonce correspond.
-          </p>
-          <div className="flex items-center justify-center gap-4">
-            <Link href="/signup">
-              <Button size="lg" className="text-lg px-8">
+      {/* Accroche : la promesse, le prix, et des annonces réelles du moment. */}
+      <section className="px-4 py-12 sm:py-20">
+        <div className={`mx-auto grid max-w-6xl items-center gap-10 ${data?.samples.length ? "lg:grid-cols-2" : "max-w-3xl"}`}>
+          <div>
+            <h1 className="mb-5 text-4xl font-bold leading-tight sm:text-5xl">
+              Votre prochain logement, <span className="text-primary">avant les autres</span>
+            </h1>
+            <p className="mb-6 text-lg text-muted-foreground">
+              Mi Casa Gabon lit les annonces Facebook et TikTok à votre place et vous prévient sur votre
+              téléphone dès qu&apos;un bien correspond à votre budget et à votre quartier.
+            </p>
+            <p className="mb-6 text-lg">
+              <span className="text-3xl font-bold text-primary">{PRICE} FCFA</span> pour {DEFAULT_PLAN.label}
+              {OPENING_PROMO && <span className="block text-sm text-muted-foreground">Promo à prix unique, sans engagement ni prélèvement</span>}
+            </p>
+            {/* Sur téléphone, c'est la barre fixe en bas qui porte ce bouton. */}
+            <Link href="/signup" className="hidden sm:inline-block">
+              <Button size="lg" className="h-14 px-8 text-lg">
                 Créer mon alerte
                 <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             </Link>
+            <p className="text-sm text-muted-foreground sm:mt-3">Créer l&apos;alerte est gratuit. Paiement par Airtel Money ou Moov Money.</p>
           </div>
+          {!!data?.samples.length && (
+            <div className="rounded-2xl border border-border bg-card p-5">
+              <p className="font-semibold">
+                <span className="text-2xl font-bold text-primary">{fr(data.week)}</span> annonces trouvées en 7 jours
+              </p>
+              <ul className="mt-3 divide-y divide-border">
+                {data.samples.map((s, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 py-3">
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{s.title}</span>
+                      <span className="block text-sm text-muted-foreground">{s.place}</span>
+                    </span>
+                    <span className="whitespace-nowrap font-bold">{fr(s.price)} FCFA</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-sm text-muted-foreground">Locations récentes. Photos et contacts dans votre espace.</p>
+            </div>
+          )}
         </div>
       </section>
 
@@ -161,9 +188,9 @@ export default function LandingPage() {
         <div className="max-w-5xl mx-auto">
           <h2 className="text-3xl font-bold text-center mb-3">Tarifs</h2>
           <p className="text-center text-muted-foreground mb-12">
-            Sans engagement : vous payez seulement la durée choisie, par Airtel Money.
+            Sans engagement : rien n&apos;est prélevé automatiquement. Paiement par Airtel Money ou Moov Money.
           </p>
-          <div className={`grid grid-cols-1 gap-6 ${SUBSCRIPTION_PLANS.length === 2 ? "sm:grid-cols-2 max-w-2xl mx-auto" : "sm:grid-cols-3"}`}>
+          <div className={`grid grid-cols-1 gap-6 ${SUBSCRIPTION_PLANS.length === 1 ? "max-w-sm mx-auto" : SUBSCRIPTION_PLANS.length === 2 ? "sm:grid-cols-2 max-w-2xl mx-auto" : "sm:grid-cols-3"}`}>
             {SUBSCRIPTION_PLANS.map((plan) => {
               const highlighted = plan.id === "week";
               const perDay = Math.round(plan.price / plan.days);
@@ -171,18 +198,18 @@ export default function LandingPage() {
                 <Card key={plan.id} className={highlighted ? "border-primary relative" : "border-border"}>
                   {highlighted && (
                     <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-0.5 text-xs font-semibold text-primary-foreground">
-                      {OPENING_PROMO ? "Super promo d'ouverture" : "Le plus choisi"}
+                      {OPENING_PROMO ? "Promo prix unique" : "Le plus choisi"}
                     </span>
                   )}
                   <CardContent className="p-6 flex flex-col h-full">
                     <h3 className={`text-lg font-bold mb-1 ${highlighted ? "text-primary" : ""}`}>{plan.label}</h3>
                     <p className="text-3xl font-bold">{new Intl.NumberFormat("fr-FR").format(plan.price)} FCFA</p>
                     <p className="text-sm text-muted-foreground mb-4">
-                      soit {new Intl.NumberFormat("fr-FR").format(perDay)} FCFA par jour{plan.note ? ` · ${plan.note}` : ""}
+                      soit {new Intl.NumberFormat("fr-FR").format(perDay)} FCFA par jour
                     </p>
                     <div className="flex-1" />
                     <Link href="/signup">
-                      <Button variant={highlighted ? "default" : "outline"} className="w-full">Commencer</Button>
+                      <Button variant={highlighted ? "default" : "outline"} className="w-full">Créer mon alerte</Button>
                     </Link>
                   </CardContent>
                 </Card>
@@ -191,7 +218,7 @@ export default function LandingPage() {
           </div>
 
           {/* Inclus dans toutes les formules. */}
-          <h3 className="text-xl font-bold text-center mt-16 mb-8">Inclus dans toutes les formules</h3>
+          <h3 className="text-xl font-bold text-center mt-16 mb-8">Tout est inclus</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {INCLUDED.map((f) => (
               <Card key={f.title} className="border-border">
@@ -237,6 +264,13 @@ export default function LandingPage() {
           </p>
         </div>
       </footer>
+
+      {/* Sur téléphone, le bouton d'inscription reste à portée de pouce. */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:hidden">
+        <Link href="/signup">
+          <Button className="h-12 w-full text-base font-bold">Créer mon alerte · {PRICE} FCFA la semaine</Button>
+        </Link>
+      </div>
     </div>
   );
 }

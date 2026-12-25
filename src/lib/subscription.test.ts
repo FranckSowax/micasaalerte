@@ -60,17 +60,16 @@ describe("needsExpiryNotice", () => {
 });
 
 describe("formules d'abonnement", () => {
-  it("propose la super promo d'ouverture : 1 semaine à 1 000 FCFA, 1 mois à 3 000 FCFA", () => {
+  it("propose un prix unique : 1 semaine à 1 000 FCFA", () => {
     expect(SUBSCRIPTION_PLANS.map((p) => [p.id, p.price, p.days])).toEqual([
       ["week", 1000, 7],
-      ["month", 3000, 30],
     ]);
-    expect(planOffer(findPlan("week"))).toBe("1 semaine : 1 000 FCFA (super promo d'ouverture)");
-    expect(planOffer(findPlan("month"))).toBe("1 mois : 3 000 FCFA (super promo d'ouverture)");
+    expect(planOffer(findPlan("week"))).toBe("1 semaine : 1 000 FCFA (promo prix unique)");
   });
 
   it("retombe sur la formule d'entrée pour « day » (anciens liens) ou un identifiant inconnu", () => {
     expect(findPlan("day").id).toBe("week");
+    expect(findPlan("month").id).toBe("week");
     expect(findPlan("inconnu").id).toBe("week");
     expect(findPlan(null).price).toBe(1000);
   });

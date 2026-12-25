@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, use, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, use, type ReactNode } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { ClientOnboarding, onboardingSeen } from "@/components/client-onboarding";
 import { PushPrompt } from "@/components/push-prompt";
@@ -444,6 +444,14 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
     return () => clearTimeout(timer);
   }, [undo]);
 
+  // Nouvel inscrit sans accès : le paiement est ouvert d'emblée, c'est la seule étape qui lui reste.
+  const paymentShown = useRef(false);
+  useEffect(() => {
+    if (paymentShown.current || !space?.subscription?.neverActive || space.subscription.status !== "expired" || space.subscription.pendingPayment || space.sending === false) return;
+    paymentShown.current = true;
+    setPanel("payment");
+  }, [space]);
+
   // Rappels montrés une seule fois sur ce téléphone, au bon moment.
   const [hint, setHint] = useState<string | null>(null);
   const hintOnce = useCallback((key: string, text: string) => {
@@ -793,7 +801,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
           const sub = space.subscription;
           const plans = sub.plans?.length ? sub.plans : [{ id: "day", label: `${sub.days} jours`, price: sub.price, days: sub.days }];
           const chosen = plans.find((p) => p.id === plan) || plans[0];
-          const price = `abonnement à partir de ${plans[0].price.toLocaleString("fr-FR")} FCFA`;
+          const price = `${plans.length > 1 ? "à partir de " : ""}${plans[0].price.toLocaleString("fr-FR")} FCFA pour ${plans[0].label}`;
           const until = sub.endsAt ? formatDate(sub.endsAt) : null;
           const stopped = space.sending === false;
           return (
@@ -810,7 +818,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                     {sub.status === "trial" && until && `Jusqu'au ${until}. Ensuite : ${price}.`}
                     {sub.status === "active" && (sub.unlimited ? "Vous recevez les annonces, sans limite de durée." : until ? `Vous recevez les annonces jusqu'au ${until}.` : "Vous recevez les annonces.")}
                     {sub.status === "expired" && (sub.neverActive
-                      ? `Activez votre accès pour recevoir les annonces : ${plans[0].price.toLocaleString("fr-FR")} FCFA pour ${plans[0].days * 24} h.`
+                      ? `Activez votre accès pour recevoir les annonces : ${plans[0].price.toLocaleString("fr-FR")} FCFA pour ${plans[0].label}.`
                       : `Vous ne recevez plus de nouvelles annonces. Renouvelez : ${price}.`)}
                   </p>
                   )}
@@ -863,7 +871,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
 
                 {panel === "payment" && (
                   <div className="space-y-3 pt-3 border-t border-border">
-                    <p className="text-sm font-medium">Choisissez votre formule :</p>
+                    <p className="text-sm font-medium">{plans.length > 1 ? "Choisissez votre formule :" : "Votre accès :"}</p>
                     <div className="grid gap-2">
                       {plans.map((p) => (
                         <button
@@ -889,6 +897,11 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
                         <p className="text-xs text-muted-foreground text-center">
                           Airtel Money ou Moov Money, sur la page sécurisée E-Billing. Votre accès s&apos;ouvre dès que le paiement est confirmé.
                         </p>
+                        {!manualPay && sub.payment && (
+                          <button type="button" className="min-h-[44px] w-full text-sm font-semibold text-primary underline underline-offset-4" onClick={() => setManualPay(true)}>
+                            Le paiement en ligne ne passe pas ? Payer par code marchand
+                          </button>
+                        )}
                       </div>
                     )}
                     {(manualPay || !sub.onlinePayment) && sub.payment && (
