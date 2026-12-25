@@ -85,7 +85,7 @@ function insertAt<T>(list: T[], item: T, index: number): T[] {
 }
 
 /** Onglets : « check » regroupe les annonces à trier auxquelles il manque une information. */
-type Tab = ClientStatus | "check";
+type Tab = ClientStatus;
 
 interface Subscription {
   status: "trial" | "active" | "expired";
@@ -171,12 +171,8 @@ function writeStore(key: string, value: Record<string, number>) {
   }
 }
 
-/** Onglet d'une annonce : une annonce non triée avec un doute va dans « À vérifier ». */
-const tabOf = (a: ClientAnnonce): Tab => (a.status === "new" && a.doubts?.length ? "check" : a.status);
-
 const TABS: { key: Tab; label: string }[] = [
-  { key: "new", label: "Pour vous" },
-  { key: "check", label: "À vérifier" },
+  { key: "new", label: "À voir" },
   { key: "kept", label: "Mes annonces · gardées" },
   { key: "removed", label: "Mes annonces · passées" },
 ];
@@ -626,12 +622,12 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
   };
 
   const counts = useMemo(() => {
-    const c: Record<Tab, number> = { new: 0, check: 0, kept: 0, removed: 0 };
-    for (const a of space?.annonces || []) c[tabOf(a)]++;
+    const c: Record<Tab, number> = { new: 0, kept: 0, removed: 0 };
+    for (const a of space?.annonces || []) c[a.status]++;
     return c;
   }, [space]);
 
-  const visible = useMemo(() => (space?.annonces || []).filter((a) => tabOf(a) === tab), [space, tab]);
+  const visible = useMemo(() => (space?.annonces || []).filter((a) => a.status === tab), [space, tab]);
   const types = useMemo(() => availableTypes(visible), [visible]);
   const filtered = useMemo(() => filterListings(visible, filters), [visible, filters]);
   const sorted = useMemo(() => sortListings(filtered, sort), [filtered, sort]);
@@ -848,17 +844,6 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
 
           {section !== "account" && (
           <>
-          {section === "sort" && (
-            <div className="flex gap-2" role="group" aria-label="Annonces à afficher">
-              {([["new", "Pour vous"], ["check", "À vérifier"]] as const).map(([key, label]) => (
-                <button key={key} type="button" aria-pressed={tab === key} className={tabClass(tab === key)} onClick={() => setTab(key)}>
-                  {label} ({counts[key]})
-                </button>
-              ))}
-            </div>
-          )}
-          {section === "sort" && tab === "check" && <p className="text-sm text-[#6B615B]">Il manque une information, souvent le prix : demandez-la à l&apos;annonceur avant de vous déplacer.</p>}
-
         {isMine(tab) && (
           <div className="inline-flex rounded-full border border-[#E1DCD5] bg-[#FAF8F5] p-1" role="group" aria-label="Annonces à afficher">
             {([["kept", "Gardées"], ["removed", "Passées"]] as const).map(([key, label]) => (
@@ -963,11 +948,9 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
             <CardContent className="p-8 text-center text-muted-foreground text-sm">
               {tab === "new"
                 ? "Vous avez tout vu. Vous serez prévenu dès qu'une annonce correspondra à votre recherche."
-                : tab === "check"
-                  ? "Aucune annonce à vérifier."
-                  : tab === "kept"
-                    ? "Aucune annonce gardée pour l'instant. Touchez « Regarder » sur une annonce pour la retrouver ici, avec son contact."
-                    : "Aucune annonce passée."}
+                : tab === "kept"
+                  ? "Aucune annonce gardée pour l'instant. Touchez « Regarder » sur une annonce pour la retrouver ici, avec son contact."
+                  : "Aucune annonce passée."}
             </CardContent>
           </Card>
         ) : (
@@ -1194,7 +1177,7 @@ export default function ClientSpacePage(props: { params: Promise<{ token: string
           <nav aria-label="Mon espace" className="fixed inset-x-0 bottom-0 z-[1000] border-t border-[#E1DCD5] bg-[#FAF8F5] pb-[env(safe-area-inset-bottom)]">
             <ul className="mx-auto grid max-w-[640px] grid-cols-3">
               {NAV.map(({ key, label, Icon }) => {
-                const n = key === "sort" ? counts.new + counts.check : key === "mine" ? counts.kept : 0;
+                const n = key === "sort" ? counts.new : key === "mine" ? counts.kept : 0;
                 return (
                   <li key={key}>
                     <button type="button" aria-current={section === key ? "page" : undefined} className={`flex min-h-[64px] w-full flex-col items-center justify-center gap-1 text-[13px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4A6741] ${section === key ? "text-[#3A5533]" : "text-[#6B615B]"}`} onClick={() => openSection(key)}>

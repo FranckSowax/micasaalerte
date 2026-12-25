@@ -104,7 +104,7 @@ export async function GET(request: Request, props: { params: Promise<{ token: st
       status: clientStatus,
       feedback: (send.client_feedback as string | null | undefined) ?? null,
       withdrawn: withdrawal ? (withdrawal.reason === "arnaque" ? "Annonce retirée : signalée comme arnaque" : "Annonce retirée : bien déjà loué ou vendu") : null,
-      // Informations manquantes à vérifier auprès de l'annonceur (onglet « À vérifier »),
+      // Informations manquantes à vérifier auprès de l'annonceur (mention « À vérifier » sur l'annonce),
       // recalculées avec les critères actuels de l'abonné.
       doubts: doubtLabels(match.decisiveDoubts),
       sentAt: send.sent_at,

@@ -85,9 +85,24 @@ export function cardPrice(a: Pick<CardAnnonce, "prix" | "devise">): string | nul
   return a.prix ? formatPrice(a.prix, a.devise || "FCFA") : null;
 }
 
-/** Doutes autres que le prix (le prix manquant a déjà son propre bloc « Prix à confirmer »). */
-export function otherDoubts(a: Pick<CardAnnonce, "doubts">): string[] {
-  return (a.doubts || []).filter((d) => !PRICE_DOUBT.test(d));
+/** Ce qui manque, en un mot (libellés de lib/review). */
+const MISSING: [RegExp, string][] = [
+  [PRICE_DOUBT, "prix"],
+  [/^lieu/i, "lieu"],
+  [/^quartier/i, "quartier"],
+  [/^location ou vente/i, "location ou vente"],
+  [/^type/i, "type de bien"],
+  [/chambres/i, "nombre de chambres"],
+  [/trop peu précise/i, "détails du bien"],
+];
+
+/**
+ * Mention portée par l'annonce elle-même quand une information manque, ou null.
+ * @example missingInfo({ doubts: ["Prix non indiqué", "Quartier non précisé"] }) // « À vérifier : prix, quartier »
+ */
+export function missingInfo(a: Pick<CardAnnonce, "doubts">): string | null {
+  const words = (a.doubts || []).map((d) => MISSING.find(([test]) => test.test(d))?.[1] ?? d.toLowerCase());
+  return words.length ? `À vérifier : ${Array.from(new Set(words)).join(", ")}` : null;
 }
 
 /**

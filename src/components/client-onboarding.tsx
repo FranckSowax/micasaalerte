@@ -100,7 +100,7 @@ const STEPS: { emoji: string; title: string; body: ReactNode }[] = [
     title: "Votre espace",
     body: (
       <ul className="space-y-3">
-        <Line chip={<Chip icon={<Sparkles className={icon} />}>À voir</Chip>}>Toutes les annonces à regarder ou à passer. « À vérifier » : il manque une information, souvent le prix.</Line>
+        <Line chip={<Chip icon={<Sparkles className={icon} />}>À voir</Chip>}>Toutes les annonces à regarder ou à passer. La mention « À vérifier » signale une information à demander à l&apos;annonceur, souvent le prix.</Line>
         <Line chip={<Chip icon={<Heart className={icon} />}>Mes annonces</Chip>}>Celles que vous avez gardées, avec leur contact, et celles que vous avez passées.</Line>
         <Line chip={<Chip icon={<User className={icon} />}>Mon compte</Chip>}>Vos critères, votre abonnement et les notifications.</Line>
       </ul>

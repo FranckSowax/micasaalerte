@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowLeft, Check, ExternalLink, Eye, Flag, Heart, Home, Loader2, MapPin, MessageCircle, Phone, Play, X } from "lucide-react";
-import { cardDescription, cardMeta, cardPhotoLabel, cardPlace, cardPrice, cardTitle, otherDoubts, primaryAction, publishedLabel } from "@/lib/client-card";
+import { cardDescription, cardMeta, cardPhotoLabel, cardPlace, cardPrice, cardTitle, missingInfo, primaryAction, publishedLabel } from "@/lib/client-card";
 import { ageLabel, matchReasons } from "@/lib/client-queue";
 import { CONTACT_HINTS, type ContactKind } from "@/lib/contact-gate";
 import { formatPrice, getTypeBienLabel } from "@/lib/utils";
@@ -75,7 +75,7 @@ function contactMessage(a: ClientAnnonce): string {
     [a.typeBien ? getTypeBienLabel(a.typeBien) : "Logement", a.quartier || a.ville].filter(Boolean).join(" à "),
     a.prix ? formatPrice(a.prix, a.devise || "FCFA") : null,
   ].filter(Boolean).join(", ");
-  return `Bonjour, je vous contacte pour votre annonce « ${titre} » vue sur Mi Casa Gabon. Est-elle toujours disponible ? Quand puis-je visiter ?`;
+  return `Bonjour, je vous contacte pour votre annonce « ${titre} » vue sur Mi Casa Gabon. Est-elle toujours disponible ? ${a.prix ? "" : "Quel est le prix ? "}Quand puis-je visiter ?`;
 }
 
 /** « 24177123456 » → « +241 77 12 34 56 ». Autre format : laissé tel quel, avec « + ». */
@@ -133,12 +133,12 @@ function PhotoGallery({ photos, label, className, children }: { photos: string[]
 /** Raisons de la sélection, puis ce qu'il reste à vérifier. */
 function Chips({ annonce: a, context }: { annonce: ClientAnnonce; context: MatchContext }) {
   const good = matchReasons(a, context.prixMax, context.zones);
-  const doubts = otherDoubts(a);
-  if (!good.length && !doubts.length) return null;
+  const missing = missingInfo(a);
+  if (!good.length && !missing) return null;
   return (
     <ul className="flex flex-wrap gap-2 text-[13px] font-bold">
       {good.map((t) => <li key={t} className="rounded-full bg-[#E5ECDF] px-3 py-1.5 text-[#3A5533]">{t}</li>)}
-      {doubts.length > 0 && <li className="rounded-full bg-[#F6EBDA] px-3 py-1.5 text-[#8A5300]">À vérifier : {doubts.join(", ").toLowerCase()}</li>}
+      {missing && <li className="rounded-full bg-[#F6EBDA] px-3 py-1.5 text-[#8A5300]">{missing}</li>}
     </ul>
   );
 }
@@ -338,7 +338,7 @@ export function AnnonceRow({ annonce: a, now, isNew, busy, onPass, onLook, onOpe
 }) {
   const [broken, setBroken] = useState(false);
   const photo = photosOf(a)[0];
-  const doubts = otherDoubts(a);
+  const missing = missingInfo(a);
   const reason = a.status === "removed" ? REFUSAL_REASONS.find((r) => r.id === a.feedback)?.label : null;
   return (
     <article id={`annonce-${a.id}`} className="scroll-mt-4 space-y-3 rounded-[24px] border border-[#E1DCD5] bg-[#FAF8F5] p-3 text-[#2D2420]">
@@ -354,7 +354,7 @@ export function AnnonceRow({ annonce: a, now, isNew, busy, onPass, onLook, onOpe
           <h2 className="font-bold leading-snug">{cardTitle(a)}</h2>
           <p className="text-sm text-[#6B615B]">{cardPlace({ ...a, chambres: null })}</p>
           <p className="text-sm text-[#6B615B]">{isNew && <b className="text-[#8A5300]">Nouvelle · </b>}{ageLabel(a.publishedAt || a.sentAt, now)}</p>
-          {doubts.length > 0 && <p className="text-sm font-semibold text-[#8A5300]">À vérifier : {doubts.join(", ").toLowerCase()}</p>}
+          {missing && <p className="!mt-1.5 inline-block rounded-2xl bg-[#F6EBDA] px-2.5 py-1 text-[13px] font-bold leading-snug text-[#8A5300]">{missing}</p>}
           {reason && <p className="text-sm text-[#6B615B]">Votre avis : {reason.toLowerCase()}</p>}
         </div>
       </div>

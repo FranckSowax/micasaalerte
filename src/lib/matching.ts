@@ -48,7 +48,7 @@ export interface MatchResult {
   uncertain: string[];
   /** Doute sur le prix, la ville ou la transaction : à valider par un humain avant envoi. */
   needsReview: boolean;
-  /** Le doute se limite à une seule information manquante : envoyée à l'abonné, onglet « À vérifier ». */
+  /** Le doute se limite à une seule information manquante : envoyée à l'abonné, mention « À vérifier ». */
   clientCanCheck: boolean;
   /** Informations décisives manquantes (prix, ville, transaction, contenu). */
   decisiveDoubts: string[];
@@ -292,7 +292,7 @@ export function shouldSend(match: MatchResult, demand: ClientDemand): boolean {
 }
 
 /**
- * Envoi dans l'onglet « À vérifier » de l'abonné : l'annonce correspond, le score suffit, et il ne
+ * Envoi à l'abonné avec la mention « À vérifier » : l'annonce correspond, le score suffit, et il ne
  * manque qu'une information décisive (prix, lieu ou type de transaction) — pas plus.
  *
  * @example if (shouldSendForCheck(m, demand)) ajouter(annonce)

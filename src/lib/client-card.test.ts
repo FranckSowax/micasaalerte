@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardDescription, cardMeta, cardPhotoLabel, cardPlace, cardPrice, cardTitle, otherDoubts, primaryAction, publishedLabel } from "./client-card";
+import { cardDescription, cardMeta, cardPhotoLabel, cardPlace, cardPrice, cardTitle, missingInfo, primaryAction, publishedLabel } from "./client-card";
+import { doubtLabels } from "./review";
 
 // Carte d'annonce de l'espace abonné : textes construits à partir des vraies données, sans rien inventer.
 
@@ -43,10 +44,14 @@ describe("carte d'annonce de l'espace abonné", () => {
     expect(cardDescription({ ...maison, resume: "  " })).toBeNull();
   });
 
-  it("ne mentionne le prix manquant qu'une fois", () => {
+  it("dit sur l'annonce ce qu'il reste à vérifier", () => {
     expect(cardPrice(maison)).toBeNull();
-    expect(otherDoubts(maison)).toEqual([]);
-    expect(otherDoubts({ doubts: ["Prix non indiqué", "Quartier non précisé"] })).toEqual(["Quartier non précisé"]);
+    expect(missingInfo(maison)).toBe("À vérifier : prix");
+    expect(missingInfo({ doubts: ["Prix non indiqué", "Quartier non précisé"] })).toBe("À vérifier : prix, quartier");
+    expect(missingInfo({ doubts: doubtLabels(["prix", "ville", "transaction", "type", "chambres", "contenu", "secteur"]) })).toBe(
+      "À vérifier : prix, lieu, location ou vente, type de bien, nombre de chambres, détails du bien, quartier"
+    );
+    expect(missingInfo({ doubts: [] })).toBeNull();
     expect(cardPrice({ prix: 250000, devise: null })).toMatch(/^250\s000 FCFA$/);
   });
 

@@ -296,7 +296,7 @@ async function handleCron(request: Request) {
         if (!match.eligible) continue;
         if (match.needsReview) {
           // Une seule information manquante : l'annonce part chez l'abonné, qui la trouve dans son
-          // onglet « À vérifier ». Plus d'un manque, ou annonce presque vide : elle reste chez l'agent.
+          // mention « À vérifier ». Plus d'un manque, ou annonce presque vide : elle reste chez l'agent.
           if (shouldSendForCheck(match, demand)) {
             candidates.push({ annonce, score: match.score });
             stats.sentForCheck++;
