@@ -1,7 +1,13 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { emailMessageId, planAlertEmail, PUSH_MESSAGE_ID } from "@/lib/alert-email";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
+import { annonceLink } from "@/lib/client-queue";
+import { sendEmail } from "@/lib/email";
+import { messageToEmail } from "@/lib/email-format";
+import { pushConfig, pushToDemand, webPushSender } from "@/lib/push";
+import { planNotifications } from "@/lib/push-payload";
 import { annonceVersion, pendingReviews, REVIEW_DISMISSED, type SendKey } from "@/lib/review";
-import { formatClientLinkMessage, isWahaConfigured, sendWhatsAppMessage, clientLinkImage } from "@/lib/whatsapp";
+import { formatClientLinkMessage, isWahaConfigured, messagingChannel, sendWhatsAppMessage, clientLinkImage } from "@/lib/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { Annonce, ClientDemand } from "@/types/database";
@@ -29,6 +35,26 @@ async function loadSends(supabase: Supabase, demandIds: string[]): Promise<SendK
   if (!withVersion.error) return (withVersion.data || []) as SendKey[];
   const plain = await supabase.from("client_demand_sends").select("demand_id, annonce_id").in("demand_id", demandIds);
   return (plain.data || []) as SendKey[];
+}
+
+/** Signale une annonce à l'abonné : notification de l'application, sinon e-mail (un toutes les 4 heures au plus). */
+async function notifyInApp(
+  service: ReturnType<typeof createServiceClient>,
+  demand: ClientDemand,
+  annonce: Annonce,
+  link: string
+): Promise<{ messageId: string | null; notified: "push" | "email" | null }> {
+  const vapid = pushConfig();
+  const pushed = vapid ? await pushToDemand(service, demand.id, planNotifications([annonce], link), webPushSender(vapid)) : null;
+  if (pushed?.delivered) return { messageId: PUSH_MESSAGE_ID, notified: "push" };
+
+  const { data: history } = await service.from("client_demand_sends").select("message_id, sent_at, status").eq("demand_id", demand.id);
+  const plan = planAlertEmail(demand.client_email, history || [], 1, new Date());
+  if (!plan) return { messageId: null, notified: null };
+  const mail = await sendEmail(plan.to, messageToEmail(formatClientLinkMessage({ name: demand.client_name, count: plan.count, link: annonceLink(link, annonce.id) })));
+  if (mail.success) return { messageId: emailMessageId(mail.messageId), notified: "email" };
+  console.error(`[verifications] e-mail non envoyé : ${mail.error}`);
+  return { messageId: null, notified: null };
 }
 
 export async function GET() {
@@ -119,13 +145,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   }
 
-  if (!isWahaConfigured()) return NextResponse.json({ error: "WhatsApp non configuré" }, { status: 503 });
+  if (!isWahaConfigured()) return NextResponse.json({ error: "Aucun canal d'envoi configuré" }, { status: 503 });
 
   let token = demand.access_token || null;
   if (!token) {
     token = generateAccessToken();
     const { error } = await service.from("client_demands").update({ access_token: token }).eq("id", demandId);
     if (error) return NextResponse.json({ error: "Envoi impossible : relancez supabase_schema.sql dans Supabase." }, { status: 500 });
+  }
+
+  // Sans WhatsApp, l'espace de l'abonné fait foi, comme dans la tournée (api/cron/demands) :
+  // notification, sinon e-mail, et l'annonce est ajoutée même si aucun signal ne part.
+  if (messagingChannel() === "app") {
+    const { messageId, notified } = await notifyInApp(service, demand, annonce, clientLink(token));
+    const { error } = await record("sent", messageId);
+    if (error) return NextResponse.json({ error: "Enregistrement impossible" }, { status: 500 });
+    return NextResponse.json({ success: true, notified });
   }
 
   // On envoie d'abord, on enregistre ensuite : un envoi raté ne marque rien comme reçu.
