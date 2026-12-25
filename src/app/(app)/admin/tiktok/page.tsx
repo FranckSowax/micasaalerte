@@ -46,6 +46,7 @@ const statusLabels: Record<string, { label: string; color: string }> = {
 
 export default function TikTokPage() {
   const [accounts, setAccounts] = useState<TikTokAccount[]>([]);
+  const [adCounts, setAdCounts] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [scraping, setScraping] = useState<string | null>(null);
@@ -63,8 +64,19 @@ export default function TikTokPage() {
       .from("tiktok_accounts")
       .select("*")
       .order("created_at", { ascending: false });
-    setAccounts((data || []) as unknown as TikTokAccount[]);
+    const list = (data || []) as unknown as TikTokAccount[];
+    setAccounts(list);
     setLoading(false);
+    // WHY: les compteurs enregistrés sur le compte datent de l'ancienne collecte ; la collecte par
+    // flux ne les met pas à jour. On compte donc les annonces elles-mêmes.
+    const counts = await Promise.all(list.map(async (acc) => {
+      const { count, error: countError } = await supabase
+        .from("annonces")
+        .select("id", { count: "exact", head: true })
+        .eq("fb_author_name", `@${acc.tiktok_handle.replace(/^@/, "")}`);
+      return [acc.id, countError ? null : count] as const;
+    }));
+    setAdCounts(Object.fromEntries(counts));
   };
 
   useEffect(() => { fetchAccounts(); }, []);
@@ -314,7 +326,7 @@ export default function TikTokPage() {
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {acc.posts_found} vidéos | {acc.annonces_created} annonces | Dernière collecte : {acc.last_scraped_at ? formatDate(acc.last_scraped_at) : "Jamais"}
+                    {adCounts[acc.id] ?? "…"} annonces depuis le début | Dernière collecte : {acc.last_scraped_at ? formatDate(acc.last_scraped_at) : "Jamais"}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

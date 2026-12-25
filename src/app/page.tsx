@@ -51,12 +51,12 @@ const PRICE = fr(DEFAULT_PLAN.price);
 export default async function LandingPage() {
   const data = await landingData();
   return (
-    <div className="min-h-screen bg-background pb-20 sm:pb-0">
+    <div className="theme-light min-h-screen bg-background text-foreground pb-20 sm:pb-0">
       {/* Nav */}
       <nav className="border-b border-border">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <BrandLogo className="h-10 w-auto" priority />
+            <BrandLogo variant="green" className="h-10 w-auto" priority />
           </div>
           <div className="flex items-center gap-3">
             <Link href="/login">
@@ -121,7 +121,7 @@ export default async function LandingPage() {
           <h2 className="text-3xl font-bold text-center mb-12">
             Comment ça marche ?
           </h2>
-          {/* Vidéo de présentation (30 s, avec voix off). Rien n'est téléchargé avant la lecture. */}
+          {/* Vidéo de présentation (46 s, sans voix : tout est écrit à l'écran), avec l'installation et les notifications. Rien n'est téléchargé avant la lecture. */}
           <Reveal className="max-w-4xl mx-auto mb-14">
           <div className="overflow-hidden rounded-2xl border border-border shadow-2xl bg-black">
             <video
@@ -131,7 +131,7 @@ export default async function LandingPage() {
               controls
               playsInline
               preload="none"
-              aria-label="Présentation de Mi Casa Gabon en 30 secondes"
+              aria-label="Mi Casa Gabon en 46 secondes : créer son alerte, installer l'application et recevoir les notifications"
             />
           </div>
           </Reveal>
@@ -255,9 +255,9 @@ export default async function LandingPage() {
 
       {/* Footer */}
       <footer className="border-t border-border py-8 px-4">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-6">
           <div className="flex items-center gap-2">
-            <BrandLogo className="h-7 w-auto" />
+            <BrandLogo variant="green" className="h-7 w-auto shrink-0" />
           </div>
           <p className="text-sm text-muted-foreground">
             &copy; {new Date().getFullYear()} Mi Casa Gabon. Tous droits réservés.
