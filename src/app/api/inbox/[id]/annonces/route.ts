@@ -125,21 +125,21 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const delivered: Row[] = [];
 
   if (intro) {
-    const r = await sendWhatsAppMessage(chatId, intro, { author });
+    const r = await sendWhatsAppMessage(chatId, intro, { author, inboxReply: true });
     steps.push({ label: "Mot d'accueil", ok: r.success, error: r.error });
     await pause(PAUSE_MS);
   }
   for (let i = 0; i < annonces.length; i++) {
     const a = annonces[i];
     const text = formatAnnonceCard(a as unknown as CardSource, { index: i + 1, total: annonces.length, withContact });
-    const r = await sendWhatsAppMessage(chatId, text, { image: firstImage(a), author });
+    const r = await sendWhatsAppMessage(chatId, text, { image: firstImage(a), author, inboxReply: true });
     steps.push({ label: `Annonce ${i + 1}`, ok: r.success, error: r.error, warning: r.imageError ? "photo refusée, texte parti seul" : undefined });
     if (r.success) delivered.push(a);
     await pause(PAUSE_MS);
   }
   if (delivered.length) {
     const recap = formatSelectionRecap({ count: delivered.length, link, withContact, hasSpace: !!demand, offers: SUBSCRIPTION_PLANS.map(planOffer) });
-    const r = await sendWhatsAppMessage(chatId, recap, { author });
+    const r = await sendWhatsAppMessage(chatId, recap, { author, inboxReply: true });
     steps.push({ label: "Récapitulatif", ok: r.success, error: r.error });
   }
 
