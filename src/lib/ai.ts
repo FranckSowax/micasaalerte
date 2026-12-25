@@ -116,6 +116,23 @@ function globalConfidence(e: Extraction): number {
   return Math.round(Math.max(0, mean - 0.1 * e.rejets.length) * 100) / 100;
 }
 
+// Relance envoyée quand le modèle dit « immobilier » sans citer le passage qui le montre.
+const PROOF_REQUEST = `Tu as répondu est_immobilier = true, mais extraits.immobilier est absent ou n'est pas recopié du texte.
+Relis la publication, puis réponds avec le même JSON complet :
+- si elle propose ou recherche bien un logement, un local ou un terrain, mets dans extraits.immobilier le passage du texte
+  qui le montre, recopié mot pour mot ;
+- sinon, mets est_immobilier à false.`;
+
+/**
+ * Vrai si une fiche a été écartée faute de preuve « immobilier », alors que le reste décrit un bien :
+ * type, transaction, et prix retrouvé dans le texte. Une seconde lecture vaut alors la peine.
+ *
+ * @example deservesSecondReading(fiche) // true : villa à 2 000 000 F, seul l'extrait « immobilier » manque
+ */
+export function deservesSecondReading(e: Pick<Extraction, "rejets" | "prix" | "type" | "transaction" | "hors_gabon">): boolean {
+  return e.rejets.includes("immobilier") && e.prix !== null && e.type !== null && !e.hors_gabon && !["inconnu", "recherche"].includes(e.transaction);
+}
+
 /**
  * Analyse le texte d'une publication et renvoie la fiche normalisée de l'annonce.
  * Les contacts viennent d'expressions régulières, jamais du modèle ; tout champ
@@ -131,28 +148,44 @@ export async function analyzePost(sourceText: string, apiKey?: string | null, op
   const text = options.trustedSource ? withoutTiktokNoise(sourceText) : sourceText;
   const { client, model, jsonMode, reasoningBudget, extraBody } = getAIProvider(apiKey);
 
-  const response = await client.chat.completions.create({
-    model,
-    ...(jsonMode ? { response_format: { type: "json_object" as const } } : {}),
-    ...extraBody,
-    max_tokens: 1400 + reasoningBudget,
-    messages: [
-      { role: "system", content: EXTRACTION_PROMPT },
-      // WHY: seul le texte est transmis. Le nom du groupe a été retiré : le modèle le prenait
-      // pour le titre de la publication et classait tout en « maison à louer ».
-      { role: "user", content: `Texte de la publication :\n\n${text}` },
-    ],
-    temperature: 0,
-  });
+  const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+    { role: "system", content: EXTRACTION_PROMPT },
+    // WHY: seul le texte est transmis. Le nom du groupe a été retiré : le modèle le prenait
+    // pour le titre de la publication et classait tout en « maison à louer ».
+    { role: "user", content: `Texte de la publication :\n\n${text}` },
+  ];
+  const ask = async (conversation: OpenAI.Chat.ChatCompletionMessageParam[]): Promise<string> => {
+    const response = await client.chat.completions.create({
+      model,
+      ...(jsonMode ? { response_format: { type: "json_object" as const } } : {}),
+      ...extraBody,
+      max_tokens: 1400 + reasoningBudget,
+      messages: conversation,
+      temperature: 0,
+    });
+    const content = response.choices[0]?.message?.content;
+    if (!content) {
+      // La raison d'arrêt distingue une réponse coupée (length) d'un refus du modèle (content_filter).
+      const reason = response.choices[0]?.finish_reason ?? "aucun choix renvoyé";
+      throw new Error(`Pas de réponse de l'IA (${reason})`);
+    }
+    return content;
+  };
 
-  const content = response.choices[0]?.message?.content;
-  if (!content) {
-    // La raison d'arrêt distingue une réponse coupée (length) d'un refus du modèle (content_filter).
-    const reason = response.choices[0]?.finish_reason ?? "aucun choix renvoyé";
-    throw new Error(`Pas de réponse de l'IA (${reason})`);
+  const first = await ask(messages);
+  let e = sanitizeExtraction(JSON.parse(extractJson(first)), text, options);
+
+  // WHY: deux vraies annonces écartées le 25 décembre 2026 parce que le modèle avait oublié l'extrait.
+  // La règle reste la même : sans passage recopié du texte, la publication est refusée.
+  if (!options.trustedSource && deservesSecondReading(e)) {
+    try {
+      const second = await ask([...messages, { role: "assistant", content: first }, { role: "user", content: PROOF_REQUEST }]);
+      const reread = sanitizeExtraction(JSON.parse(extractJson(second)), text, options);
+      if (reread.est_immobilier) e = reread;
+    } catch {
+      // Seconde lecture impossible : la première réponse, un refus, fait foi.
+    }
   }
-
-  const e = sanitizeExtraction(JSON.parse(extractJson(content)), text, options);
 
   return {
     // Périmètre actuel : offres situées au Gabon ; les recherches de biens sont exclues.

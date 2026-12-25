@@ -23,6 +23,8 @@ const PROFILE_PERMALINK = /facebook\.com\/permalink\.php\?(?:[^#]*&)?id=(\d+)/;
 const STORY_ID = /[?&]story_fbid=([\w-]+)/;
 // … ou /<nom d'utilisateur>/posts/<publication>
 const PROFILE_POST = /facebook\.com\/([A-Za-z0-9.]+)\/posts\/([\w-]+)/;
+// … ou, quand la publication est une vidéo : /<identifiant ou nom d'utilisateur>/videos/<vidéo>
+const PROFILE_VIDEO = /facebook\.com\/([A-Za-z0-9.]+)\/videos\/(\d+)/;
 const TIKTOK_POST = /tiktok\.com\/@([\w.]+)\/(?:video|photo)\/(\d+)/;
 
 function asString(value: unknown): string {
@@ -114,6 +116,9 @@ function locate(url: string): Pick<FeedPost, "kind" | "sourceId" | "postId"> | n
 
   const profile = url.match(PROFILE_POST);
   if (profile && profile[1] !== "groups") return { kind: "profile", sourceId: profile[1], postId: profile[2] };
+
+  const video = url.match(PROFILE_VIDEO);
+  if (video && video[1] !== "groups") return { kind: "profile", sourceId: video[1], postId: video[2] };
 
   return null;
 }

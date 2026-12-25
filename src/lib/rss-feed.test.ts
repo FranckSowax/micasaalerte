@@ -69,6 +69,20 @@ describe("parseFeed", () => {
     ]);
   });
 
+  it("reconnaît les vidéos publiées par un profil d'agent", () => {
+    // Cas réel : quatre annonces d'un agent ignorées, le flux donnant le lien de la vidéo.
+    const posts = parseFeed({
+      items: [
+        item({ url: "https://m.facebook.com/100067401866344/videos/1234567890/", date_published: "2026-11-14T10:00:00Z" }),
+        item({ url: "https://www.facebook.com/joshua.houenassou.1/videos/987654321", date_published: "2026-11-14T11:00:00Z" }),
+      ],
+    });
+    expect(posts.map((p) => [p.kind, p.sourceId, p.postId])).toEqual([
+      ["profile", "100067401866344", "1234567890"],
+      ["profile", "joshua.houenassou.1", "987654321"],
+    ]);
+  });
+
   it("reconnaît les vidéos et carrousels TikTok, avec l'identifiant historique tiktok_<id>", () => {
     const posts = parseFeed({
       items: [
