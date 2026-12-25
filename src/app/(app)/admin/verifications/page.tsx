@@ -32,6 +32,14 @@ interface ReviewItem {
 const keyOf = (item: ReviewItem) => `${item.demandId}:${item.annonceId}`;
 
 /** Annonces retenues par le matching faute d'un champ décisif : l'agent les envoie ou les écarte. */
+/** Confirmation d'un envoi : dit si l'abonné a été prévenu, et comment. */
+function sentMessage(client: string, notified?: "push" | "email" | null): string {
+  if (notified === "push") return `Annonce ajoutée à l'espace de ${client}, prévenu par notification.`;
+  if (notified === "email") return `Annonce ajoutée à l'espace de ${client}, prévenu par e-mail.`;
+  if (notified === null) return `Annonce ajoutée à l'espace de ${client}, sans message (pas d'adresse, ou e-mail trop récent).`;
+  return `Annonce envoyée à ${client}.`;
+}
+
 export default function VerificationsPage() {
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,7 +74,7 @@ export default function VerificationsPage() {
       const data = await res.json().catch(() => ({}));
       if (res.ok || res.status === 409) {
         setItems((current) => current.filter((i) => keyOf(i) !== keyOf(item)));
-        if (res.ok) setSuccess(action === "send" ? `Annonce envoyée à ${item.clientName || item.clientPhone}.` : "Annonce écartée pour ce client.");
+        if (res.ok) setSuccess(action === "send" ? sentMessage(item.clientName || item.clientPhone, data.notified) : "Annonce écartée pour ce client.");
         else setError(data.error || "Déjà traitée");
       } else {
         setError(data.error || "Action impossible");
@@ -162,7 +170,7 @@ export default function VerificationsPage() {
       )}
 
       <p className="text-xs text-muted-foreground">
-        « Envoyer au client » ajoute l&apos;annonce à son espace et lui envoie un message WhatsApp avec son lien, quelle que soit l&apos;heure. « Écarter » ne concerne que ce client.
+        « Envoyer au client » ajoute l&apos;annonce à son espace et le prévient par notification, sinon par e-mail (un toutes les 4 heures au plus), quelle que soit l&apos;heure. « Écarter » ne concerne que ce client.
       </p>
     </div>
   );
