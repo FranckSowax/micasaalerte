@@ -50,7 +50,7 @@ export async function POST(_request: Request, props: { params: Promise<{ id: str
           link,
         ].join("\n");
 
-  const result = await sendWhatsAppMessage(conv.chat_id as string, text, { author: { id: me.id, name: me.name } });
+  const result = await sendWhatsAppMessage(conv.chat_id as string, text, { author: { id: me.id, name: me.name }, inboxReply: true });
   if (!result.success) return NextResponse.json({ error: `Envoi impossible : ${result.error || "erreur inconnue"}` }, { status: 502 });
   return NextResponse.json({ success: true });
 }

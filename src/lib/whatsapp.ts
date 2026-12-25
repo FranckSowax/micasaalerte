@@ -367,11 +367,16 @@ export async function sendWhatsAppMessage(
     author?: { id: string; name: string } | null;
     /** Mode « app » : ce message part par e-mail et non en notification (bienvenue de l'inscription). */
     email?: boolean;
+    /**
+     * Réponse écrite depuis la messagerie : elle part toujours par WhatsApp, là où le client a écrit.
+     * WHY: réservé aux réponses individuelles ; les envois automatiques et groupés restent dans l'application.
+     */
+    inboxReply?: boolean;
   } = {}
 ): Promise<{ success: boolean; messageId?: string; error?: string; /** Photo refusée : le texte est parti seul. */ imageError?: string }> {
   // Application en service : le message devient une notification pour l'abonné qui porte ce
   // numéro (ou un e-mail, pour le seul message de bienvenue).
-  if (messagingChannel() === "app") {
+  if (!options.inboxReply && messagingChannel() === "app") {
     const delivered = options.email ? await sendMessageByEmail(recipient, message) : await sendMessageToApp(recipient, message);
     // Destinataire sans appareil abonné ni adresse : rien à inscrire dans le journal des envois.
     if (options.log !== false && !isNotDelivered(delivered.error)) await logSend(delivered);

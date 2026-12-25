@@ -58,7 +58,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const result =
     media?.kind === "video"
       ? await sendWhatsAppVideo(chatId, media.url, text, author)
-      : await sendWhatsAppMessage(chatId, text, { image: media?.url ?? null, author });
+      : await sendWhatsAppMessage(chatId, text, { image: media?.url ?? null, author, inboxReply: true });
   if (!result.success) return NextResponse.json({ error: `Envoi impossible : ${result.error || "erreur inconnue"}` }, { status: 502 });
   // Photo refusée par WhatsApp : le texte est parti seul, on le dit.
   const imageError = "imageError" in result ? (result.imageError as string | undefined) : undefined;
