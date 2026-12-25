@@ -119,8 +119,8 @@ publication.
   clients, sur fond OpenStreetMap (Leaflet).
 - **Demande client** (`/demande/[userId]`) : le client choisit un quartier ou touche la carte, puis regle
   un rayon de 1 a 5 km (1 km par defaut) ; les quartiers compris dans le rayon sont affiches.
-- **Espace client** (`/c/[jeton]`) : `/api/cron/demands` envoie par WhatsApp un seul message par client et
-  par passage, avec son lien personnel. La page liste les annonces deja filtrees selon ses criteres, avec
+- **Espace client** (`/c/[jeton]`) : `/api/cron/demands` previent le client par notification de l'application,
+  sinon par e-mail avec son lien personnel (un toutes les 4 heures au plus). La page liste les annonces deja filtrees selon ses criteres, avec
   les boutons WhatsApp, Appeler, Voir sur Facebook/TikTok, puis Conserver (vert) et Supprimer (rouge).
   Le lien est lie au premier appareil qui l'ouvre (cookie) : ouvert ailleurs, il est refuse, et le client
   peut demander un nouveau lien, envoye uniquement sur son numero WhatsApp (l'ancien est alors invalide).

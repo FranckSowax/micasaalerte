@@ -1,3 +1,4 @@
+import { isEmailMessageId, PUSH_MESSAGE_ID } from "@/lib/alert-email";
 import { applyLearning, EMPTY_PROFILE, type LearnedProfile } from "@/lib/learning";
 import { matchDemand, demandPreferences } from "@/lib/matching";
 import { loadLearnedProfile } from "@/lib/selection";
@@ -33,6 +34,10 @@ function channel(send: Row): { id: string; label: string } {
   if (send.message_id === REVIEW_DISMISSED) return { id: "dismissed", label: "Écartée par vous (non envoyée)" };
   if (send.status === "failed") return { id: "failed", label: "Envoi WhatsApp échoué" };
   if (send.message_id === "criteria_refresh") return { id: "refresh", label: "Ajoutée après modification des critères (sans message)" };
+  if (send.message_id === PUSH_MESSAGE_ID) return { id: "push", label: "Notification de l'application" };
+  if (isEmailMessageId(send.message_id)) return { id: "email", label: "E-mail avec le lien de l'espace" };
+  if (send.message_id === "activation") return { id: "activation", label: "Première sélection, à l'ouverture de l'accès" };
+  if (!send.message_id) return { id: "space", label: "Ajoutée à l'espace, sans message enregistré" };
   return { id: "whatsapp", label: "Message WhatsApp avec le lien de l'espace" };
 }
 

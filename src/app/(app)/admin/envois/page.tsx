@@ -41,6 +41,7 @@ interface SendItem {
 }
 
 const STATUS_LABELS: Record<string, string> = { new: "Pas encore triée", kept: "Jugée pertinente", removed: "Écartée par l'abonné", deleted: "Supprimée par l'abonné" };
+const VIA_BADGES: Record<string, string> = { push: "Notification", email: "E-mail", activation: "Première sélection", space: "Sans signal" };
 const FEEDBACK_LABELS: Record<string, string> = {
   pertinente: "pertinente",
   prix: "le prix ne convient pas",
@@ -134,7 +135,7 @@ export default function EnvoisPage() {
                       </span>
                       <span className="flex flex-wrap gap-2 pt-1">
                         <Badge className={s.via.id === "failed" || s.via.id === "dismissed" ? "bg-red-500/20 text-red-400" : "bg-green-500/20 text-green-400"}>
-                          {s.via.id === "whatsapp" ? `WhatsApp${s.messageSize > 1 ? ` · message de ${s.messageSize} annonces` : ""}` : s.via.id === "refresh" ? "Critères modifiés" : s.via.id === "failed" ? "Échec" : "Écartée"}
+                          {s.via.id === "whatsapp" ? `WhatsApp${s.messageSize > 1 ? ` · message de ${s.messageSize} annonces` : ""}` : s.via.id === "refresh" ? "Critères modifiés" : s.via.id === "failed" ? "Échec" : s.via.id === "dismissed" ? "Écartée" : VIA_BADGES[s.via.id] ?? s.via.label}
                         </Badge>
                         <Badge variant="outline">Score {s.match.score}/100</Badge>
                         {!!s.match.missing.length && <Badge className="bg-amber-500/20 text-amber-400">{s.match.missing.length} info{s.match.missing.length > 1 ? "s" : ""} manquante{s.match.missing.length > 1 ? "s" : ""}</Badge>}

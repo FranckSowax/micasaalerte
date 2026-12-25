@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import { fetchAllowedAgentIds } from "@/lib/agent-access";
+import { emailMessageId, planAlertEmail, PUSH_MESSAGE_ID } from "@/lib/alert-email";
 import { isExpired } from "@/lib/annonce-lifetime";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
 import { formatAccessEndedMessage, formatClientLinkMessage, sendWhatsAppMessage, isWahaConfigured, clientLinkImage, messagingChannel } from "@/lib/whatsapp";
@@ -13,6 +14,8 @@ import {
   shouldSendForCheck,
   startOfLocalDayIso,
 } from "@/lib/matching";
+import { sendEmail } from "@/lib/email";
+import { messageToEmail } from "@/lib/email-format";
 import { isAuthorizedCron } from "@/lib/cron-auth";
 import { applyLearning } from "@/lib/learning";
 import { pushConfig, pushToDemand, webPushSender } from "@/lib/push";
@@ -26,8 +29,8 @@ import type { Annonce, ClientDemand } from "@/types/database";
 // Alertes aux abonnés, à lancer toutes les heures.
 // Pour chaque abonné dont l'accès est en cours (période payée, ou essai commencé avant le 29/11/2026) : on cherche
 // les annonces récentes qui correspondent à ses critères et qu'il n'a pas encore reçues, on
-// les ajoute à son espace personnel, puis on lui envoie UN message WhatsApp contenant son
-// lien. Pas de message s'il n'y a rien de nouveau. Un abonné dont l'accès est terminé ne
+// les ajoute à son espace personnel, puis on le prévient : notification de l'application, sinon
+// e-mail avec son lien (un toutes les 4 heures au plus, voir lib/alert-email). Pas de message s'il n'y a rien de nouveau. Un abonné dont l'accès est terminé ne
 // reçoit plus d'annonces : il est prévenu une fois, avec le lien pour renouveler.
 // Appelée en POST par un service cron ; GET accepté aussi pour un déclenchement manuel.
 export const dynamic = "force-dynamic";
@@ -201,7 +204,9 @@ async function handleCron(request: Request) {
     messagesSent: 0,
     /** Abonnés prévenus par une notification de l'application, sans autre message. */
     pushSent: 0,
-    /** Abonnés dont les annonces ont été ajoutées à l'espace sans notification (application non installée). */
+    /** Abonnés prévenus par e-mail, faute de notification. */
+    emailSent: 0,
+    /** Abonnés dont les annonces ont été ajoutées à l'espace sans aucun signal (ni notification, ni e-mail). */
     unnotified: 0,
     annoncesAdded: 0,
     heldForReview: 0,
@@ -329,10 +334,25 @@ async function handleCron(request: Request) {
       let messageId: string | null = null;
       if (pushed?.delivered) {
         stats.pushSent++;
+        messageId = PUSH_MESSAGE_ID;
       } else if (appChannel) {
-        // WHY: sans WhatsApp, l'espace de l'abonné fait foi. Sans appareil abonné aux notifications,
-        // les annonces y sont ajoutées quand même : il les trouve en l'ouvrant.
-        stats.unnotified++;
+        // WHY: sans WhatsApp, l'espace de l'abonné fait foi : les annonces y sont ajoutées même si
+        // aucun signal ne part. Sans appareil abonné aux notifications, un e-mail le prévient.
+        const plan = planAlertEmail(demand.client_email, sends || [], picked.length, now);
+        const mail = plan
+          ? await sendEmail(plan.to, messageToEmail(formatClientLinkMessage({ name: demand.client_name, count: plan.count, link: clientLink(token) })))
+          : null;
+        if (mail?.success) {
+          messageId = emailMessageId(mail.messageId);
+          stats.emailSent++;
+          await sleep(1000); // Espace les e-mails : Resend limite le nombre d'envois par seconde
+        } else {
+          if (mail) {
+            stats.failed++;
+            console.error(`[alertes] e-mail non envoyé : ${mail.error}`);
+          }
+          stats.unnotified++;
+        }
       } else {
         // Ancien canal : le message WhatsApp avec le lien.
         const result = await sendWhatsAppMessage(
