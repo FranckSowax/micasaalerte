@@ -9,6 +9,7 @@ import {
   type Extraction,
 } from "./extraction";
 import { cleanImageText, imageAsDataUrl, pickImages } from "./ocr";
+import { withoutTiktokNoise } from "./tiktok-text";
 
 // ============================================================
 // Fournisseur IA : OpenRouter (modèle z.ai GLM) si OPENROUTER_API_KEY est défini,
@@ -126,7 +127,8 @@ function globalConfidence(e: Extraction): number {
  * const fiche = await analyzePost("Studio meublé 150k à Okala, 077 12 34 56");
  * @param options.trustedSource compte d'agent immobilier (TikTok) : un bien précis suffit, sans preuve par extrait
  */
-export async function analyzePost(text: string, apiKey?: string | null, options: { trustedSource?: boolean } = {}): Promise<AIExtractionResult> {
+export async function analyzePost(sourceText: string, apiKey?: string | null, options: { trustedSource?: boolean } = {}): Promise<AIExtractionResult> {
+  const text = options.trustedSource ? withoutTiktokNoise(sourceText) : sourceText;
   const { client, model, jsonMode, reasoningBudget, extraBody } = getAIProvider(apiKey);
 
   const response = await client.chat.completions.create({

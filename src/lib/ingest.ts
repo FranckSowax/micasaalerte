@@ -12,6 +12,7 @@ import {
 } from "./dedupe";
 import { IMAGE_TEXT_HEADING, shouldReadImages, withImageText } from "./ocr";
 import type { createServiceClient } from "./supabase/server";
+import { splitListings } from "./tiktok-text";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
 
@@ -275,8 +276,78 @@ export async function ingestPost(client: ServiceClient, input: IngestInput, inde
     return "not_real_estate";
   }
 
+  // Un compte d'agent énumère parfois plusieurs biens dans une même vidéo : une annonce par bien.
+  const listings = input.sourceType === "tiktok" ? splitListings(text) : [];
+  return listings.length ? publishListings(client, input, listings, rawPostId, index) : publishText(client, input, text, rawPostId, index);
+}
+
+/**
+ * Publie chaque bien d'une publication qui en énumère plusieurs. L'identifiant de chaque annonce est
+ * celui de la publication suivi de son rang (« tiktok_123_2 »).
+ * Si l'analyse d'un bien échoue, la publication est retentée au passage suivant, sans recréer les autres.
+ */
+async function publishListings(
+  client: ServiceClient,
+  input: IngestInput,
+  listings: string[],
+  rawPostId: string | undefined,
+  index?: DedupeIndex
+): Promise<IngestStatus> {
+  const postIds = listings.map((_, i) => `${input.postId}_${i + 1}`);
+  const findCreated = async () => {
+    const { data } = await client.from("annonces").select("id, fb_post_id").eq("user_id", input.userId).in("fb_post_id", postIds);
+    return (data || []) as { id: string; fb_post_id: string }[];
+  };
+  const already = new Set((await findCreated()).map((a) => a.fb_post_id));
+
+  const statuses: IngestStatus[] = [];
+  let failure = "";
+  for (let i = 0; i < listings.length; i++) {
+    if (already.has(postIds[i])) {
+      statuses.push("known");
+      continue;
+    }
+    const item: IngestInput = {
+      ...input,
+      postId: postIds[i],
+      onDetail: undefined,
+      onAiError: (message) => {
+        failure = message;
+        input.onAiError?.(message);
+      },
+    };
+    statuses.push(await publishText(client, item, listings[i], undefined, index, postIds));
+  }
+  input.onDetail?.(`${listings.length} biens : ${statuses.join(", ")}`);
+
+  const created = await findCreated();
+  const status = (["ai_error", "new_annonce", "price_update", "duplicate", "known"] as const).find((s) => statuses.includes(s)) ?? "not_real_estate";
+  if (rawPostId) {
+    const aiStatus = status === "ai_error" ? "error" : created.length ? "real_estate" : status === "not_real_estate" ? "not_real_estate" : "duplicate";
+    await client
+      .from("raw_posts")
+      .update({ ai_status: aiStatus, ai_error: status === "ai_error" ? failure : null, ...(created.length ? { annonce_id: created[0].id } : {}) })
+      .eq("id", rawPostId);
+  }
+  return status;
+}
+
+/**
+ * Recherche de doublon, analyse IA puis création de l'annonce pour un texte prêt à être analysé.
+ *
+ * @param siblings identifiants des autres biens de la même publication, jamais tenus pour des doublons entre eux
+ */
+async function publishText(
+  client: ServiceClient,
+  input: IngestInput,
+  text: string,
+  rawPostId: string | undefined,
+  index?: DedupeIndex,
+  siblings: string[] = []
+): Promise<IngestStatus> {
   const fp: Fingerprint = fingerprint(text);
-  const candidates = index ? await index.get(client, input.userId) : [];
+  const recent = index ? await index.get(client, input.userId) : [];
+  const candidates = siblings.length ? recent.filter((c) => !siblings.includes(c.postId)) : recent;
 
   // Étape 1 : texte quasi identique à une annonce récente → doublon, sans appel à l'IA.
   const textDuplicate = findTextDuplicate(fp, candidates, input.author);

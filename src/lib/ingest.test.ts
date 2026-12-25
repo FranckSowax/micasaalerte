@@ -307,6 +307,59 @@ describe("ingestPost : texte écrit sur les images TikTok", () => {
   });
 });
 
+describe("ingestPost : vidéo TikTok qui énumère plusieurs biens", () => {
+  let tables: Record<string, Row[]>;
+  let client: never;
+  const LIST = "studio 120k i.a.i  studio 130k lalala à droite  chambre 50k petro owendo 077000001";
+  const list = (overrides: Partial<IngestInput> = {}) =>
+    post({ sourceType: "tiktok", sourceRowId: null, postId: "tiktok_7", author: "@agent", text: LIST, ...overrides });
+  const byText = async (text: string) => {
+    const prix = Number(text.match(/(\d+)k/)?.[1]) * 1000;
+    return sheet({ type_bien: text.split(" ")[0], prix, nb_chambres: null, quartier: text.split("k ")[1].split("\n")[0], telephone: "+24177000001" });
+  };
+
+  beforeEach(() => {
+    tables = { annonces: [], raw_posts: [] };
+    client = fakeClient(tables);
+    analyze.mockReset();
+    analyze.mockImplementation(byText);
+    readImages.mockReset();
+  });
+
+  it("crée une annonce par bien, rattachée à la même vidéo", async () => {
+    expect(await ingestPost(client, list(), new DedupeIndex())).toBe("new_annonce");
+    expect(tables.annonces.map((a) => [a.fb_post_id, a.prix])).toEqual([["tiktok_7_1", 120000], ["tiktok_7_2", 130000], ["tiktok_7_3", 50000]]);
+    expect(tables.raw_posts).toHaveLength(1);
+    expect(tables.raw_posts[0]).toMatchObject({ ai_status: "real_estate", annonce_id: tables.annonces[0].id });
+    expect(await ingestPost(client, list(), new DedupeIndex())).toBe("known");
+  });
+
+  it("retente seulement le bien dont l'analyse a échoué", async () => {
+    analyze.mockImplementationOnce(byText).mockRejectedValueOnce(new Error("503"));
+    expect(await ingestPost(client, list(), new DedupeIndex())).toBe("ai_error");
+    expect(tables.raw_posts[0]).toMatchObject({ ai_status: "error", ai_error: "503" });
+    expect(tables.annonces).toHaveLength(2);
+    expect(await ingestPost(client, list(), new DedupeIndex())).toBe("new_annonce");
+    expect(analyze).toHaveBeenCalledTimes(4);
+    expect(tables.annonces.map((a) => a.prix).sort()).toEqual([120000, 130000, 50000].sort());
+    expect(tables.raw_posts[0]).toMatchObject({ ai_status: "real_estate", ai_error: null });
+  });
+
+  it("reconnaît les biens déjà publiés quand l'agent republie sa liste", async () => {
+    const index = new DedupeIndex();
+    await ingestPost(client, list(), index);
+    expect(await ingestPost(client, list({ postId: "tiktok_8" }), index)).toBe("duplicate");
+    expect(tables.annonces).toHaveLength(3);
+    expect(tables.raw_posts[1]).toMatchObject({ ai_status: "duplicate" });
+  });
+
+  it("ne découpe pas une publication Facebook", async () => {
+    analyze.mockResolvedValue(sheet());
+    await ingestPost(client, post({ text: LIST }), new DedupeIndex());
+    expect(tables.annonces.map((a) => a.fb_post_id)).toEqual(["p1"]);
+  });
+});
+
 describe("relecture ponctuelle des images TikTok déjà vues", () => {
   let tables: Record<string, Row[]>;
   let client: never;
