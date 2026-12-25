@@ -825,3 +825,26 @@ ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE client_demands ADD COLUMN IF NOT EXISTS client_email TEXT;
 ALTER TABLE client_demands ADD COLUMN IF NOT EXISTS email_linked_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_client_demands_client_email ON client_demands(client_email) WHERE client_email IS NOT NULL;
+
+-- ============================================================
+-- SÉCURITÉ DES PROFILS
+-- L'accès à l'administration dépend de profiles.email (voir src/lib/agent-access.ts) : un compte
+-- connecté ne doit donc jamais pouvoir modifier cette colonne, ni « plan ». Seuls les champs de la
+-- page Paramètres restent modifiables ; l'e-mail suit celui, vérifié, de Supabase Auth.
+-- ============================================================
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.profiles FROM anon, authenticated;
+GRANT UPDATE (full_name, avatar_url, whatsapp_phone, rapidapi_key, kimi_api_key) ON public.profiles TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.sync_profile_email()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+    UPDATE public.profiles SET email = NEW.email WHERE id = NEW.id;
+    RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.sync_profile_email() FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE TRIGGER on_auth_user_email_changed
+    AFTER UPDATE OF email ON auth.users
+    FOR EACH ROW WHEN (OLD.email IS DISTINCT FROM NEW.email)
+    EXECUTE FUNCTION public.sync_profile_email();

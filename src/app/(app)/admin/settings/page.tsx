@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Save, Eye, EyeOff } from "lucide-react";
 import type { Profile } from "@/types/database";
+import { PasswordSetting } from "@/components/password-setting";
 import { WhatsAppImageSetting } from "@/components/whatsapp-image-setting";
 
 const WA_STATUS_LABELS: Record<string, string> = {
@@ -143,6 +144,8 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <PasswordSetting />
 
       {/* API Keys */}
       <Card>

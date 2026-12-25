@@ -100,6 +100,15 @@ export default function LoginPage() {
     setMode(next); setStep("address"); setError(""); setInfo("");
   };
 
+  // Le code par e-mail remplace un lien de réinitialisation : une fois connecté, l'agent choisit
+  // son nouveau mot de passe dans Paramètres.
+  const forgotPassword = () => {
+    switchMode("code");
+    setLinking(false);
+    setCodeEmail(email);
+    setInfo("Connectez-vous avec un code reçu par e-mail, puis choisissez un nouveau mot de passe dans Paramètres.");
+  };
+
   return (
     <div className="theme-light min-h-screen flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
@@ -213,6 +222,9 @@ export default function LoginPage() {
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? "Connexion..." : "Se connecter"}
               </Button>
+              <button type="button" className="block w-full text-center text-sm text-primary hover:underline" onClick={forgotPassword}>
+                Mot de passe oublié ?
+              </button>
               <Button type="button" variant="outline" className="w-full" onClick={handleGoogleLogin}>
                 Continuer avec Google
               </Button>
