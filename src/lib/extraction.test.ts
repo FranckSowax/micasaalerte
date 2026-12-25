@@ -180,12 +180,30 @@ describe("annonces écrites en lettres stylées et sources de confiance", () => 
     expect(e.est_immobilier).toBe(true);
   });
 
-  it("tient pour immobilière une publication d'une source de confiance, même sans preuve", () => {
-    const text = "#magnifique #pourtoi ♬ son original";
-    expect(sanitizeExtraction({ est_immobilier: false }, text).est_immobilier).toBe(false);
-    const trusted = sanitizeExtraction({ est_immobilier: false }, text, { trustedSource: true });
-    expect(trusted.est_immobilier).toBe(true);
+  it("accepte d'un compte d'agent un bien précis, même sans preuve par extrait", () => {
+    const text = "#maison #pourtoi ♬ son original";
+    const raw = { est_immobilier: false, type: "maison" };
+    expect(sanitizeExtraction(raw, text).est_immobilier).toBe(false);
+    const trusted = sanitizeExtraction(raw, text, { trustedSource: true });
     expect(isListing(trusted)).toBe(true);
+  });
+
+  it.each([
+    ["un nombre de chambres", "3 chambres 2dwc la sni 300 000", { nb_chambres: 3 }],
+    ["un prix de location sans type", "A LOUER 1ERE MAIN 280.000F EAU ET GARDIEN", { transaction: "location", prix: 280000, extraits: { prix: "280.000F" } }],
+    ["un prix et un mot qui nomme le bien", "#maison #terrain #avendre #13M bonne opportunité", { transaction: "vente", prix: 13000000, extraits: { prix: "13M" } }],
+  ])("garde d'un compte d'agent : %s", (_, text, raw) => {
+    expect(isListing(sanitizeExtraction({ est_immobilier: false, ...raw }, text, { trustedSource: true }))).toBe(true);
+  });
+
+  it.each([
+    ["une voiture à vendre", "🚘 MITSUBISHI 2025 À VENDRE Kilométrage : 800 km Prix : 30 000 000 FCFA #terrainavendre #immobiliergabon", { transaction: "vente", prix: 30000000, extraits: { prix: "30 000 000 FCFA" } }],
+    ["une voiture sans le mot voiture", "À vendre Jetour déjà sur Libreville Prix : 12 500 000 FRS #ImmobilierGabon", { est_immobilier: true, transaction: "vente", prix: 12500000, extraits: { prix: "12 500 000 FRS", immobilier: "ImmobilierGabon" } }],
+    ["une voiture à louer", "Véhicule à louer 50 000 FCFA par jour", { transaction: "location", prix: 50000, extraits: { prix: "50 000 FCFA" } }],
+    ["des vœux", "M.L.C SERVICES IMMOBILIERS vous souhaite un Joyeux Noël", {}],
+    ["une publicité d'agence", "Maison, appartement, villa ou terrain ? Découvrez nos offres immobilières", { est_immobilier: true, extraits: { immobilier: "nos offres immobilières" } }],
+  ])("écarte d'un compte d'agent : %s", (_, text, raw) => {
+    expect(isListing(sanitizeExtraction({ est_immobilier: false, ...raw }, text, { trustedSource: true }))).toBe(false);
   });
 
   it("écarte toujours un bien hors du Gabon, même d'une source de confiance", () => {

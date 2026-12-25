@@ -59,7 +59,7 @@ export interface IngestInput {
   onDetail?: (detail: string) => void;
 }
 
-/** Un compte TikTok suivi est un compte d'agent : tout ce qu'il publie est de l'immobilier. */
+/** Un compte TikTok suivi est un compte d'agent : ses biens sont acceptés même mal décrits (lib/extraction). */
 function isTrustedSource(input: Pick<IngestInput, "sourceType">): boolean {
   return input.sourceType === "tiktok";
 }

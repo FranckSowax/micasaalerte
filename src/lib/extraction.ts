@@ -179,6 +179,25 @@ function countOrNull(n: number | null): number | null {
   return n !== null && Number.isInteger(n) && n >= 0 && n <= 50 ? n : null;
 }
 
+/** Mots qui nomment un bien, seuls (« #TerrainÀVendre » accolé sous une voiture ne compte pas). */
+const MOTS_BIEN = /\b(maisons?|villas?|appartements?|apparts?|studios?|chambres?|terrains?|parcelles?|duplex|immeubles?|bureaux?|locaux|magasins?|boutiques?|entrepots?)\b/;
+const MOTS_VEHICULE = /\b(voitures?|vehicules?|suv|kilometrage|4x4|motos?|scooters?)\b/;
+
+/**
+ * La publication d'un compte d'agent décrit-elle un bien précis, plutôt qu'une voiture ou l'agence ?
+ * Il faut un type de bien ou un nombre de chambres ; à défaut, un prix de location, ou un prix
+ * avec un mot qui nomme un bien.
+ *
+ * @param texte texte normalisé de la publication
+ * @example describesProperty({ type: null, nb_chambres: null, prix: 12500000, transaction: "vente" }, " a vendre jetour ") // false
+ */
+function describesProperty(e: { type: string | null; nb_chambres: number | null; prix: number | null; transaction: string | null }, texte: string): boolean {
+  if (e.type !== null || countOrNull(e.nb_chambres) !== null) return true;
+  if (e.prix === null) return false;
+  if (MOTS_BIEN.test(texte)) return true;
+  return (e.transaction === "location" || e.transaction === "location_meublee") && !MOTS_VEHICULE.test(texte);
+}
+
 /**
  * Valide la réponse brute de l'IA et applique les garde-fous.
  *
@@ -191,7 +210,8 @@ function countOrNull(n: number | null): number | null {
  * sanitizeExtraction({ est_immobilier: true, prix: 150000, extraits: { prix: "150k" } }, "Studio 150k Okala")
  *
  * @param options.trustedSource  la source ne publie que de l'immobilier (compte TikTok d'agent suivi) :
- *                               la publication est tenue pour immobilière sans preuve par extrait.
+ *                               la publication est tenue pour immobilière sans preuve par extrait,
+ *                               à condition de décrire un bien précis (voir describesProperty).
  */
 export function sanitizeExtraction(raw: unknown, source: string, options: { trustedSource?: boolean } = {}): Extraction {
   const parsed = RawExtractionSchema.parse(raw && typeof raw === "object" ? raw : {});
@@ -232,10 +252,11 @@ export function sanitizeExtraction(raw: unknown, source: string, options: { trus
   }
 
   // Une publication n'est de l'immobilier que si un passage de son propre texte le montre.
-  // WHY: exception pour une source de confiance — un compte TikTok d'agent ne publie que des biens,
-  // souvent avec une légende de mots-dièse que le modèle ne sait pas classer.
+  // WHY: un compte TikTok d'agent se contente souvent d'une légende de mots-dièse que le modèle ne
+  // sait pas classer ; mais il publie aussi des voitures, des vœux et des publicités d'agence
+  // (18 publications sur 300 en décembre 2026). Ce qui compte pour lui : un bien précis est décrit.
   const immobilierProuve = parsed.est_immobilier && proven(parsed.extraits.immobilier);
-  const estImmobilier = immobilierProuve || options.trustedSource === true;
+  const estImmobilier = options.trustedSource ? describesProperty({ ...parsed, prix: values.prix as number | null }, haystack) : immobilierProuve;
   if (parsed.est_immobilier && !estImmobilier) rejets.push("immobilier");
   if (immobilierProuve) extraits.immobilier = parsed.extraits.immobilier as string;
 
