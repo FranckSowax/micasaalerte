@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isListing, sanitizeExtraction, toTags } from "./extraction";
+import { findPropertyProof, isListing, sanitizeExtraction, toTags } from "./extraction";
 
 const SOURCE =
   "Studio meublé à louer à Okala, 150k par mois, caution 2 mois soit 300 000. Climatisé, parking. Appelez le 077 12 34 56";
@@ -89,6 +89,10 @@ describe("sanitizeExtraction", () => {
     for (const src of ["Chambre à louer à Lalala à Dakar, 60k", "Studio à Petit Paris", "Maison à Plaine Niger", "Appartement à London"]) {
       expect(sanitizeExtraction({ ...good, extraits: { immobilier: src.split(",")[0] } }, src).hors_gabon).toBe(false);
     }
+    // Likouala, centre-ville de Libreville, porte aussi le nom d'un département du Congo.
+    const likouala = { ...good, hors_gabon: true, extraits: { immobilier: "Appartement à louer", hors_gabon: "en ville Likouala" } };
+    expect(sanitizeExtraction(likouala, "Appartement à louer en ville Likouala, 600 mille").hors_gabon).toBe(false);
+    expect(sanitizeExtraction(likouala, "Appartement à louer en ville Likouala, Congo").hors_gabon).toBe(true);
     // Signalement du modèle sans extrait présent dans le texte : ignoré.
     expect(sanitizeExtraction({ ...good, hors_gabon: true, extraits: { ...good.extraits, hors_gabon: "Abidjan" } }, SOURCE).hors_gabon).toBe(false);
   });
@@ -209,5 +213,17 @@ describe("annonces écrites en lettres stylées et sources de confiance", () => 
   it("écarte toujours un bien hors du Gabon, même d'une source de confiance", () => {
     const e = sanitizeExtraction({ est_immobilier: true, transaction: "vente" }, "Villa à vendre à Abidjan", { trustedSource: true });
     expect(isListing(e)).toBe(false);
+  });
+});
+
+describe("findPropertyProof", () => {
+  it("cite la ligne qui montre le bien proposé", () => {
+    expect(findPropertyProof("À LOUER PORT-GENTIL\nOffre 1:\nAppartement de 2 chambres\n600.000F")).toBe("Appartement de 2 chambres");
+  });
+
+  it("ne voit pas de bien dans un meuble, une voiture ou une publicité", () => {
+    for (const text of ["Meuble de chambre à vendre, 45 000 F", "Toyota RAV4 à louer, 50 000 F par jour", "Portes disponibles sur Port-Gentil, 20k"]) {
+      expect(findPropertyProof(text)).toBeNull();
+    }
   });
 });

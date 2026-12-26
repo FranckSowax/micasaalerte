@@ -28,7 +28,7 @@ Champs :
   fonds de commerce sans local, une vidéo ou une publicité sans rapport, même publiée dans un groupe immobilier.
 - hors_gabon (boolean) : true seulement si le texte situe explicitement le bien hors du Gabon
   (ex. Abidjan, Douala, Dakar au Sénégal). Attention : Libreville a des quartiers nommés Dakar, London,
-  Petit Paris, Plaine Niger, Toulon — ce ne sont pas des lieux étrangers. Dans le doute, false.
+  Petit Paris, Plaine Niger, Toulon, Likouala — ce ne sont pas des lieux étrangers. Dans le doute, false.
 - transaction : "location" | "location_meublee" | "vente" | "colocation" | "recherche" | "inconnu"
   ("recherche" = l'auteur CHERCHE un bien à louer ou à acheter, ex. « je cherche un studio »,
   « besoin d'une chambre », « qui a un appartement à louer ? » : ce n'est pas une offre ;
@@ -149,7 +149,11 @@ export interface Extraction {
 const MAX_MONTANT = 100_000_000_000;
 // Villes étrangères sans homonyme parmi les quartiers gabonais. Volontairement courte :
 // Dakar, London, Paris, Niger ou Toulon sont aussi des quartiers de Libreville.
-const VILLES_ETRANGERES = ["abidjan", "cote d ivoire", "douala", "yaounde", "brazzaville", "kinshasa", "cotonou", "lome", "bamako", "ouagadougou", "casablanca"];
+const VILLES_ETRANGERES = [
+  "abidjan", "cote d ivoire", "douala", "yaounde", "brazzaville", "kinshasa", "cotonou", "lome", "bamako", "ouagadougou", "casablanca",
+  // Quartiers et villes relevés en décembre 2026 : l'annonce ne nomme souvent ni la grande ville ni le pays.
+  "bingerville", "yamoussoukro", "tanghin", "tampouy", "mimboman", "ngousso", "biyem assi", "ndogbong", "ivandry", "godomey", "pointe noire",
+];
 const SEUIL_CONFIANCE = 0.5;
 
 /** Minuscules, sans accents ni ponctuation superflue : sert à comparer extrait et source. */
@@ -180,8 +184,25 @@ function countOrNull(n: number | null): number | null {
 }
 
 /** Mots qui nomment un bien, seuls (« #TerrainÀVendre » accolé sous une voiture ne compte pas). */
-const MOTS_BIEN = /\b(maisons?|villas?|appartements?|apparts?|studios?|chambres?|terrains?|parcelles?|duplex|immeubles?|bureaux?|locaux|magasins?|boutiques?|entrepots?)\b/;
+const MOTS_BIEN = /\b(maisons?|villas?|appartements?|apparts?|studios?|chambres?|terrains?|parcelles?|duplex|immeubles?|bureaux?|local commercial|locaux|magasins?|boutiques?|entrepots?)\b/;
 const MOTS_VEHICULE = /\b(voitures?|vehicules?|suv|kilometrage|4x4|motos?|scooters?)\b/;
+
+/** Mots d'une offre de logement ou de terrain. « À vendre » seul n'y est pas : « meuble de chambre à vendre ». */
+const MOTS_OFFRE = /\b(louer|loue|location|loyers?|caution|douches?|dch|dwc|wc|salles? d eau|titre foncier|bornage|m2)\b/;
+
+/**
+ * Ligne de la publication qui montre elle-même un bien proposé, quand le modèle n'a pas su la citer.
+ * Il faut un mot qui nomme un bien et, ailleurs dans le texte ou sur la même ligne, un mot d'offre.
+ * Renvoie null si le texte ne le montre pas.
+ *
+ * @example findPropertyProof("villa à bel air, 2 dch, loyer 310mille") // "villa à bel air, 2 dch, loyer 310mille"
+ * @example findPropertyProof("Meuble de chambre à vendre, 45 000 F")   // null
+ */
+export function findPropertyProof(source: string): string | null {
+  if (!MOTS_OFFRE.test(normalizeText(source))) return null;
+  const line = source.split(/\n+/).find((l) => MOTS_BIEN.test(normalizeText(l)));
+  return line ? line.trim().slice(0, 160) : null;
+}
 
 /**
  * La publication d'un compte d'agent décrit-elle un bien précis, plutôt qu'une voiture ou l'agence ?
@@ -260,8 +281,11 @@ export function sanitizeExtraction(raw: unknown, source: string, options: { trus
   if (parsed.est_immobilier && !estImmobilier) rejets.push("immobilier");
   if (immobilierProuve) extraits.immobilier = parsed.extraits.immobilier as string;
 
+  // WHY: Likouala est un quartier du centre de Libreville, mais aussi un département du Congo :
+  // le modèle a écarté un appartement « en ville Likouala » le 25 décembre 2026.
+  const likoualaLibreville = normalizeText(parsed.extraits.hors_gabon ?? "").includes("likouala") && !haystack.includes(" congo ");
   const horsGabon =
-    (parsed.hors_gabon && proven(parsed.extraits.hors_gabon)) ||
+    (parsed.hors_gabon && proven(parsed.extraits.hors_gabon) && !likoualaLibreville) ||
     VILLES_ETRANGERES.some((v) => haystack.includes(` ${v} `));
 
   const contacts = extractContacts(source);
