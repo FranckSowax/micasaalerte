@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import {
   EXTRACTION_PROMPT,
+  findPropertyProof,
   isListing,
   sanitizeExtraction,
   toAnnonceDetails,
@@ -125,12 +126,13 @@ Relis la publication, puis réponds avec le même JSON complet :
 
 /**
  * Vrai si une fiche a été écartée faute de preuve « immobilier », alors que le reste décrit un bien :
- * type, transaction, et prix retrouvé dans le texte. Une seconde lecture vaut alors la peine.
+ * type et transaction. Une seconde lecture vaut alors la peine, même si le prix manque ou n'a pas été
+ * reconnu (« 500mille l eau »).
  *
  * @example deservesSecondReading(fiche) // true : villa à 2 000 000 F, seul l'extrait « immobilier » manque
  */
-export function deservesSecondReading(e: Pick<Extraction, "rejets" | "prix" | "type" | "transaction" | "hors_gabon">): boolean {
-  return e.rejets.includes("immobilier") && e.prix !== null && e.type !== null && !e.hors_gabon && !["inconnu", "recherche"].includes(e.transaction);
+export function deservesSecondReading(e: Pick<Extraction, "rejets" | "type" | "transaction" | "hors_gabon">): boolean {
+  return e.rejets.includes("immobilier") && e.type !== null && !e.hors_gabon && !["inconnu", "recherche"].includes(e.transaction);
 }
 
 /**
@@ -176,14 +178,27 @@ export async function analyzePost(sourceText: string, apiKey?: string | null, op
   let e = sanitizeExtraction(JSON.parse(extractJson(first)), text, options);
 
   // WHY: deux vraies annonces écartées le 25 décembre 2026 parce que le modèle avait oublié l'extrait.
-  // La règle reste la même : sans passage recopié du texte, la publication est refusée.
+  // Le lendemain, la relance n'en avait pas rattrapé trois autres. Dernier recours : chercher la preuve
+  // dans le texte. Sans passage de la publication qui montre un bien proposé, elle reste refusée.
   if (!options.trustedSource && deservesSecondReading(e)) {
+    let retracted = false;
     try {
       const second = await ask([...messages, { role: "assistant", content: first }, { role: "user", content: PROOF_REQUEST }]);
       const reread = sanitizeExtraction(JSON.parse(extractJson(second)), text, options);
       if (reread.est_immobilier) e = reread;
+      // À la relecture, le modèle dit que ce n'est pas un bien, ou que c'est une demande ou un bien étranger.
+      else retracted = !deservesSecondReading(reread);
     } catch {
-      // Seconde lecture impossible : la première réponse, un refus, fait foi.
+      // Seconde lecture impossible : on s'en tient à la première réponse et au texte.
+    }
+    const proof = e.est_immobilier || retracted ? null : findPropertyProof(text);
+    if (proof) {
+      e = {
+        ...e,
+        est_immobilier: true,
+        extraits: { ...e.extraits, immobilier: proof },
+        rejets: e.rejets.filter((champ) => champ !== "immobilier"),
+      };
     }
   }
 
