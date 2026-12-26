@@ -56,13 +56,15 @@ export interface IngestInput {
    * Sert à rattraper les vidéos TikTok rejetées avant que leurs comptes soient tenus pour fiables.
    */
   retryRejected?: boolean;
+  /** L'agent a relu la publication et confirme que c'est un bien : acceptée comme venant d'une source de confiance. */
+  confirmedByAgent?: boolean;
   /** Appelé avec la raison d'un doublon ou d'un rejet, sans contenu de l'annonce (pour le diagnostic). */
   onDetail?: (detail: string) => void;
 }
 
 /** Un compte TikTok suivi est un compte d'agent : ses biens sont acceptés même mal décrits (lib/extraction). */
-function isTrustedSource(input: Pick<IngestInput, "sourceType">): boolean {
-  return input.sourceType === "tiktok";
+function isTrustedSource(input: Pick<IngestInput, "sourceType" | "confirmedByAgent">): boolean {
+  return input.sourceType === "tiktok" || input.confirmedByAgent === true;
 }
 
 const MAX_CANDIDATES = 1000;
@@ -501,6 +503,54 @@ export async function mergeExistingDuplicates(client: ServiceClient, index: Dedu
   return merged;
 }
 
+/** Reconstruit l'entrée de collecte d'une publication mémorisée ; null si elle n'est plus analysable. */
+function inputFromRawPost(row: Record<string, unknown>): IngestInput | null {
+  const sourceType = row.source_type === "profile" ? "profile" : row.source_type === "tiktok" ? "tiktok" : "group";
+  const sourceRowId =
+    sourceType === "group"
+      ? (row.fb_group_id as string | null)
+      : sourceType === "profile"
+        ? (row.agent_profile_id as string | null)
+        : null;
+  const text = typeof row.raw_text === "string" ? row.raw_text.trim() : "";
+  const images = Array.isArray(row.raw_images) ? (row.raw_images as string[]) : [];
+  // Un post TikTok sans légende reste analysable : son annonce est sur l'image.
+  if (!text && !(sourceType === "tiktok" && images.length)) return null;
+  // Un post Facebook dont la source a été supprimée n'est plus rattachable : on le laisse.
+  if (sourceType !== "tiktok" && !sourceRowId) return null;
+
+  return {
+    userId: row.user_id as string,
+    sourceType,
+    sourceRowId,
+    authorId: (row.fb_author_id as string | null) ?? null,
+    postId: row.fb_post_id as string,
+    url: (row.fb_post_url as string | null) ?? null,
+    author: (row.fb_author_name as string | null) ?? null,
+    text,
+    images,
+    publishedAt: (row.fb_posted_at as string | null) ?? null,
+  };
+}
+
+/**
+ * Publie une publication classée à tort « Pas immobilier », à la demande de l'agent qui l'a relue.
+ * L'anti-doublons, le contrôle des champs et l'exclusion des biens étrangers restent appliqués.
+ *
+ * @param row ligne de raw_posts
+ * @example await publishRejectedPost(client, row, {}, new DedupeIndex()) // "new_annonce"
+ */
+export async function publishRejectedPost(
+  client: ServiceClient,
+  row: Record<string, unknown>,
+  options: Pick<IngestInput, "legacyAiKey">,
+  index: DedupeIndex
+): Promise<IngestStatus> {
+  const input = inputFromRawPost(row);
+  if (!input) return "not_real_estate";
+  return ingestPost(client, { ...input, ...options, retryRejected: true, confirmedByAgent: true }, index);
+}
+
 const REPROCESS_WINDOW_DAYS = 7;
 
 /**
@@ -531,37 +581,9 @@ export async function reprocessPending(
     .limit(limit);
 
   for (const row of rows || []) {
-    const sourceType = row.source_type === "profile" ? "profile" : row.source_type === "tiktok" ? "tiktok" : "group";
-    const sourceRowId =
-      sourceType === "group"
-        ? (row.fb_group_id as string | null)
-        : sourceType === "profile"
-          ? (row.agent_profile_id as string | null)
-          : null;
-    const text = typeof row.raw_text === "string" ? row.raw_text.trim() : "";
-    const images = Array.isArray(row.raw_images) ? (row.raw_images as string[]) : [];
-    // Un post TikTok sans légende reste analysable : son annonce est sur l'image.
-    if (!text && !(sourceType === "tiktok" && images.length)) continue;
-    // Un post Facebook dont la source a été supprimée n'est plus rattachable : on le laisse.
-    if (sourceType !== "tiktok" && !sourceRowId) continue;
-
-    const status = await ingestPost(
-      client,
-      {
-        userId: row.user_id as string,
-        sourceType,
-        sourceRowId,
-        authorId: (row.fb_author_id as string | null) ?? null,
-        postId: row.fb_post_id as string,
-        url: (row.fb_post_url as string | null) ?? null,
-        author: (row.fb_author_name as string | null) ?? null,
-        text,
-        images,
-        publishedAt: (row.fb_posted_at as string | null) ?? null,
-        onAiError,
-      },
-      index
-    );
+    const input = inputFromRawPost(row);
+    if (!input) continue;
+    const status = await ingestPost(client, { ...input, onAiError }, index);
     counts[status] = (counts[status] || 0) + 1;
   }
 
