@@ -39,6 +39,7 @@ function fakeClient(tables: Record<string, Row[]>) {
       neq: (k: string, v: unknown) => (filters.push((r) => r[k] !== v), q),
       in: (k: string, v: unknown[]) => (filters.push((r) => v.includes(r[k])), q),
       gte: (k: string, v: string) => (filters.push((r) => String(r[k]) >= v), q),
+      not: (k: string, _op: string, v: unknown) => (filters.push((r) => (r[k] ?? null) !== v), q),
       order: () => q,
       limit: () => q,
       maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
@@ -181,6 +182,51 @@ describe("ingestPost avec anti-doublons", () => {
     await ingestPost(client, post());
     expect(await ingestPost(client, post({ postId: "p2" }))).toBe("new_annonce");
     expect(tables.annonces).toHaveLength(2);
+  });
+});
+
+describe("texte déjà lu", () => {
+  const AD = "Hyundai IX35 à vendre, 4 500 000 F";
+  const ad = (postId: string, extra: Partial<IngestInput> = {}): IngestInput => ({
+    userId: "u1", sourceType: "group", sourceRowId: "g1", postId, url: null, author: "Garage", text: AD, images: [], publishedAt: null, ...extra,
+  });
+  const rejected = (rejets: string[] = []) => sheet({ is_real_estate: false, details: { rejets, transaction: "inconnu", telephones: [] } as never });
+
+  beforeEach(() => {
+    analyze.mockReset();
+    analyze.mockResolvedValue(rejected());
+  });
+
+  it("n'appelle l'IA qu'une fois pour une publicité republiée", async () => {
+    const tables: Record<string, Row[]> = { annonces: [], raw_posts: [] };
+    const client = fakeClient(tables);
+    for (const id of ["a", "b", "c"]) expect(await ingestPost(client, ad(id), new DedupeIndex())).toBe("not_real_estate");
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(tables.raw_posts.map((r) => r.ai_status)).toEqual(["not_real_estate", "not_real_estate", "not_real_estate"]);
+    // Seule la vraie lecture est mémorisée : une reprise ne prolonge pas le délai.
+    expect(tables.raw_posts.map((r) => !!r.ai_result)).toEqual([true, false, false]);
+  });
+
+  it("republie une annonce dont l'original est archivé, sans rappeler l'IA", async () => {
+    const tables: Record<string, Row[]> = { annonces: [], raw_posts: [] };
+    const client = fakeClient(tables);
+    analyze.mockResolvedValue(sheet({ details: { ...sheet().details, rejets: [] } }));
+    await ingestPost(client, ad("a", { text: TEXT }), new DedupeIndex());
+    tables.annonces[0].status = "archived";
+    expect(await ingestPost(client, ad("b", { text: TEXT }), new DedupeIndex())).toBe("new_annonce");
+    expect(tables.annonces).toHaveLength(2);
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("relit après 3 jours, et toujours si la preuve « immobilier » manquait", async () => {
+    const tables: Record<string, Row[]> = { annonces: [], raw_posts: [] };
+    const client = fakeClient(tables);
+    await ingestPost(client, ad("a"), new DedupeIndex());
+    tables.raw_posts[0].created_at = new Date(Date.now() - 4 * 86_400_000).toISOString();
+    analyze.mockResolvedValue(rejected(["immobilier"]));
+    await ingestPost(client, ad("b"), new DedupeIndex());
+    await ingestPost(client, ad("c"), new DedupeIndex());
+    expect(analyze).toHaveBeenCalledTimes(3);
   });
 });
 

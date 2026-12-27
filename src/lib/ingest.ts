@@ -1,4 +1,4 @@
-import { analyzePost, readImageText } from "./ai";
+import { analyzePost, readImageText, type AIExtractionResult } from "./ai";
 import { annonceFieldsFromAnalysis, hasDetailsColumn } from "./annonce-fields";
 import { isRicherText, reanalyzeAnnonce } from "./complete-annonce";
 import { normalizePhone } from "./contacts";
@@ -334,6 +334,37 @@ async function publishListings(
   return status;
 }
 
+/** Durée pendant laquelle l'analyse d'un texte identique est reprise au lieu de rappeler l'IA. */
+const REUSE_WINDOW_DAYS = 3;
+/** Le texte recherché passe dans l'adresse de la requête, dont la longueur est limitée. */
+const MAX_REUSE_QUERY = 5000;
+
+/**
+ * Analyse déjà faite, ces derniers jours, d'une publication de groupe ou de profil au texte identique.
+ *
+ * WHY: fin décembre 2026, 4 lectures sur 10 portaient sur un texte déjà lu (publicités republiées,
+ * « This content isn't available »). La recherche de doublons ne les voit pas : elle ne compare
+ * qu'aux annonces en ligne. Une fiche rejetée faute de preuve « immobilier » n'est jamais reprise,
+ * et une reprise n'est pas mémorisée comme analyse : le texte est donc relu au plus tard après 3 jours.
+ */
+async function findRecentAnalysis(client: ServiceClient, input: IngestInput): Promise<AIExtractionResult | null> {
+  if (isTrustedSource(input) || input.retryRejected || !input.text) return null;
+  if (encodeURIComponent(input.text).length > MAX_REUSE_QUERY) return null;
+  const since = new Date(Date.now() - REUSE_WINDOW_DAYS * 86_400_000).toISOString();
+  const { data } = await client
+    .from("raw_posts")
+    .select("ai_result")
+    .eq("user_id", input.userId)
+    .eq("raw_text", input.text)
+    .gte("created_at", since)
+    .not("ai_result", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const analysis = data?.ai_result as AIExtractionResult | null | undefined;
+  return analysis?.details?.rejets && !analysis.details.rejets.includes("immobilier") ? analysis : null;
+}
+
 /**
  * Recherche de doublon, analyse IA puis création de l'annonce pour un texte prêt à être analysé.
  *
@@ -361,13 +392,14 @@ async function publishText(
   }
 
   try {
-    const analysis = await analyzePost(text, input.legacyAiKey, { trustedSource: isTrustedSource(input) });
+    const known = await findRecentAnalysis(client, input);
+    const analysis = known ?? (await analyzePost(text, input.legacyAiKey, { trustedSource: isTrustedSource(input) }));
 
     if (rawPostId) {
       await client
         .from("raw_posts")
         .update({
-          ai_result: analysis as unknown as Record<string, unknown>,
+          ...(known ? {} : { ai_result: analysis as unknown as Record<string, unknown> }),
           ai_status: analysis.is_real_estate ? "real_estate" : "not_real_estate",
           ai_error: null,
         })
