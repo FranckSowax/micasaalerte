@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, ArrowLeft, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Loader2, ArrowLeft, ExternalLink, ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import Link from "next/link";
 
@@ -33,12 +34,38 @@ const statusConfig: Record<string, { label: string; color: string }> = {
   duplicate: { label: "Doublon", color: "bg-gray-500/20 text-gray-400" },
 };
 
+/** Numéro de publication contenu dans un lien Facebook ou TikTok collé par l'agent. */
+function postIdFromLink(value: string): string | null {
+  return value.match(/(?:posts|permalink|videos|video)\/(\d+)/)?.[1] ?? null;
+}
+
 export default function RawPostsPage() {
   const [posts, setPosts] = useState<RawPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [publishing, setPublishing] = useState<string | null>(null);
+  const [notices, setNotices] = useState<Record<string, string>>({});
   const supabase = createClient();
+
+  const publish = async (post: RawPost) => {
+    setPublishing(post.id);
+    let notice = "Erreur de connexion";
+    try {
+      const res = await fetch(`/api/raw-posts/${post.id}/publish`, { method: "POST" });
+      const data = await res.json();
+      if (res.ok) {
+        const duplicate = data.status !== "new_annonce";
+        notice = duplicate ? "Déjà en ligne : rattachée à l'annonce existante." : "Ajoutée aux annonces.";
+        setPosts((list) => list.map((p) => (p.id === post.id ? { ...p, ai_status: duplicate ? "duplicate" : "real_estate", annonce_id: data.annonceId } : p)));
+      } else notice = data.error || "L'ajout a échoué.";
+    } catch {
+      // Le message par défaut convient.
+    }
+    setNotices((all) => ({ ...all, [post.id]: notice }));
+    setPublishing(null);
+  };
 
   useEffect(() => {
     const fetchPosts = async () => {
@@ -51,13 +78,19 @@ export default function RawPostsPage() {
       if (filter) {
         query = query.eq("ai_status", filter);
       }
+      const term = search.trim();
+      const postId = postIdFromLink(term);
+      if (postId) query = query.like("fb_post_id", `%${postId}`);
+      else if (term) query = query.ilike("raw_text", `%${term}%`);
 
       const { data } = await query;
       setPosts((data || []) as unknown as RawPost[]);
       setLoading(false);
     };
-    fetchPosts();
-  }, [filter]);
+    // Court délai : une seule requête une fois la saisie terminée.
+    const timer = setTimeout(fetchPosts, search ? 400 : 0);
+    return () => clearTimeout(timer);
+  }, [filter, search]);
 
   const counts = posts.reduce((acc, p) => {
     acc[p.ai_status] = (acc[p.ai_status] || 0) + 1;
@@ -75,6 +108,13 @@ export default function RawPostsPage() {
           <p className="text-muted-foreground mt-1">Tous les posts Facebook récupérés, avant et après analyse IA</p>
         </div>
       </div>
+
+      <Input
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Coller le lien de la publication, ou chercher un bout de texte"
+        aria-label="Rechercher une publication"
+      />
 
       {/* Filter badges */}
       <div className="flex flex-wrap gap-2">
@@ -139,6 +179,18 @@ export default function RawPostsPage() {
                       {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                     </div>
                   </div>
+
+                  {(post.ai_status === "not_real_estate" || notices[post.id]) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      {post.ai_status === "not_real_estate" && (
+                        <Button variant="outline" size="sm" disabled={publishing !== null} onClick={() => publish(post)}>
+                          {publishing === post.id ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}
+                          Ajouter aux annonces
+                        </Button>
+                      )}
+                      {notices[post.id] && <p role="status" className="text-sm text-muted-foreground">{notices[post.id]}</p>}
+                    </div>
+                  )}
 
                   {/* Expanded details */}
                   {isExpanded && (

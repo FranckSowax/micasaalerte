@@ -6,7 +6,7 @@ const analyze = vi.fn<(text: string, options?: unknown) => Promise<AIExtractionR
 const readImages = vi.fn<(urls: string[]) => Promise<string>>();
 vi.mock("./ai", () => ({ analyzePost: (text: string, _key?: unknown, options?: unknown) => analyze(text, options), readImageText: (urls: string[]) => readImages(urls) }));
 
-import { DedupeIndex, ingestPost, mergeExistingDuplicates, rereadTiktokImages, type IngestInput } from "./ingest";
+import { DedupeIndex, ingestPost, mergeExistingDuplicates, publishRejectedPost, rereadTiktokImages, type IngestInput } from "./ingest";
 
 type Row = Record<string, unknown>;
 
@@ -181,6 +181,36 @@ describe("ingestPost avec anti-doublons", () => {
     await ingestPost(client, post());
     expect(await ingestPost(client, post({ postId: "p2" }))).toBe("new_annonce");
     expect(tables.annonces).toHaveLength(2);
+  });
+});
+
+describe("publishRejectedPost", () => {
+  const row = () => ({ id: "r1", user_id: "u1", source_type: "group", fb_group_id: "g1", fb_post_id: "fb_9", fb_author_name: "Agent", raw_text: TEXT, raw_images: [], fb_posted_at: null, ai_status: "not_real_estate" });
+
+  beforeEach(() => {
+    analyze.mockReset();
+    analyze.mockResolvedValue(sheet());
+  });
+
+  it("publie la publication écartée et la rattache à son annonce", async () => {
+    const tables: Record<string, Row[]> = { annonces: [], raw_posts: [row()] };
+    expect(await publishRejectedPost(fakeClient(tables), tables.raw_posts[0], {}, new DedupeIndex())).toBe("new_annonce");
+    expect(analyze.mock.calls[0][1]).toEqual({ trustedSource: true });
+    expect(tables.annonces).toHaveLength(1);
+    expect(tables.raw_posts[0]).toMatchObject({ ai_status: "real_estate", annonce_id: tables.annonces[0].id });
+  });
+
+  it("n'ajoute ni un bien hors du Gabon, ni une seconde fois la même annonce", async () => {
+    const abroad: Record<string, Row[]> = { annonces: [], raw_posts: [row()] };
+    analyze.mockResolvedValueOnce(sheet({ is_real_estate: false, details: { hors_gabon: true } as never }));
+    expect(await publishRejectedPost(fakeClient(abroad), abroad.raw_posts[0], {}, new DedupeIndex())).toBe("out_of_area");
+    expect(abroad.annonces).toHaveLength(0);
+
+    const tables: Record<string, Row[]> = { annonces: [], raw_posts: [row(), { ...row(), id: "r2", fb_post_id: "fb_10" }] };
+    const client = fakeClient(tables);
+    await publishRejectedPost(client, tables.raw_posts[0], {}, new DedupeIndex());
+    expect(await publishRejectedPost(client, tables.raw_posts[1], {}, new DedupeIndex())).toBe("duplicate");
+    expect(tables.annonces).toHaveLength(1);
   });
 });
 
