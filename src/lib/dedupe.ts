@@ -23,6 +23,46 @@ const PHONE_LIKE = /(?:\+|00)?\d(?:[ .\-]?\d){7,}/g;
 const MONEY = /(\d(?:[ .,]?\d)*)\s?(?:k|mil|mille|millions?|m|f|fcfa|cfa|frs?|xaf)\b/gi;
 const NUMBER = /\d(?:[ .]?\d)*/g;
 
+/**
+ * Repères qui situent un bien à l'intérieur d'un quartier (texte normalisé : minuscules, sans accents).
+ * WHY: « Angondjé » ou « Nzeng Ayong » couvrent des dizaines de lieux. Un agent y publie avec le même
+ * modèle de texte, le même téléphone et souvent le même loyer : sans le repère, son studio « Château,
+ * Kikinous » était archivé comme doublon de son studio « derrière Petro Jiji ».
+ * N'ajouter ici que des lieux précis : un mot courant (« école », « pharmacie ») séparerait de vrais doublons.
+ */
+const LANDMARKS: [string, RegExp][] = [
+  // Angondjé, Akanda
+  ["jiji", /\b(?:jiji|gi ?gi)\b/],
+  ["kikinous", /\bkikinous?\b/],
+  ["chateau", /\bchateau\b(?! d ?eau)/],
+  ["maricuri", /\bmaricuri\b/],
+  ["beaulieu", /\bbeau ?lieu\b/],
+  ["amissa", /\bamissa\b/],
+  ["delta", /\bdelta\b/],
+  ["sherko", /\bsher[ck]o\b/],
+  ["avorbam", /\bavoro?bam\b/],
+  ["deux hotels", /\b(?:2|deux) ?hotels?\b/],
+  ["premier campement", /\b(?:1 ?ere?|premier) campement\b/],
+  ["premiere cite", /\b(?:1 ?ere|premiere) cite\b/],
+  ["marseille 2", /\bmarseille 2\b/],
+  ["cite marocaine", /\bcite marocaine\b/],
+  ["cap santa clara", /\bsanta clara\b/],
+  ["cambuse", /\bcambuse\b/],
+  ["tsanguette", /\btsanguet/],
+  // Nzeng Ayong
+  ["dragages", /\bdragages?\b/],
+  ["fromager", /\bfromag(?:er|e|es)\b/],
+  ["hotel de la can", /\bhotel de la can\b/],
+  ["perchoir", /\bperchoir\b/],
+  ["echangeur", /\bechangeur\b/],
+  ["nouvelle cite", /\bnouvelle cite\b/],
+  ["cite de la caisse", /\bcite de la caisse\b/],
+  ["carrefour gp", /\bcarrefour (?:gp|g p|gepe)\b/],
+  ["bethsaida", /\bbeth?saida\b/],
+  ["montalier", /\bmontalier\b/],
+  ["chantier moderne", /\bchantier moderne\b/],
+];
+
 export interface Fingerprint {
   /** Groupes de 3 mots consécutifs du texte normalisé, hors numéros de téléphone. */
   shingles: Set<string>;
@@ -31,6 +71,8 @@ export interface Fingerprint {
   words: number;
   /** Texte normalisé complet, hors téléphones : sert à comparer les textes trop courts pour les groupes de mots. */
   text: string;
+  /** Repères de lieu cités (voir LANDMARKS). */
+  landmarks: string[];
 }
 
 /**
@@ -52,7 +94,19 @@ export function fingerprint(text: string): Fingerprint {
   const shingles = new Set<string>();
   for (let i = 0; i + SHINGLE_SIZE <= words.length; i++) shingles.add(words.slice(i, i + SHINGLE_SIZE).join(" "));
 
-  return { shingles, numbers: Array.from(numbers).sort(), words: words.length, text: words.join(" ") };
+  const normalized = words.join(" ");
+  const landmarks = LANDMARKS.filter(([, pattern]) => pattern.test(normalized)).map(([name]) => name);
+  return { shingles, numbers: Array.from(numbers).sort(), words: words.length, text: normalized, landmarks };
+}
+
+/**
+ * Les deux textes situent le bien à des endroits différents : chacun cite au moins un repère, et aucun
+ * n'est commun. Un texte sans repère ne contredit rien.
+ *
+ * @example differentPlace(fingerprint("Studio Angondjé Kikinous"), fingerprint("Studio Angondjé Delta")) // true
+ */
+export function differentPlace(a: Fingerprint, b: Fingerprint): boolean {
+  return a.landmarks.length > 0 && b.landmarks.length > 0 && !a.landmarks.some((l) => b.landmarks.includes(l));
 }
 
 /**
@@ -118,6 +172,7 @@ export interface DuplicateMatch {
 export function findTextDuplicate(fp: Fingerprint, candidates: Candidate[], author?: string | null): DuplicateMatch | null {
   let best: DuplicateMatch | null = null;
   for (const candidate of candidates) {
+    if (differentPlace(fp, candidate.fp)) continue;
     const score = similarity(fp, candidate.fp);
     if (score >= TEXT_DUPLICATE_THRESHOLD && sameNumbers(fp, candidate.fp) && (!best || score > best.score)) {
       best = { candidate, kind: "same_text", score };
@@ -156,6 +211,7 @@ export function findListingDuplicate(fp: Fingerprint, key: ListingKey, candidate
   };
 
   for (const candidate of candidates) {
+    if (differentPlace(fp, candidate.fp)) continue;
     const score = similarity(fp, candidate.fp);
     const sharedPhone = key.phones.some((p) => candidate.phones.includes(p));
 
