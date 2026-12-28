@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findListingDuplicate, findTextDuplicate, fingerprint, sameNumbers, sameShortText, similarity, type Candidate, type ListingKey } from "./dedupe";
+import { differentPlace, findListingDuplicate, findTextDuplicate, fingerprint, sameNumbers, sameShortText, similarity, type Candidate, type ListingKey } from "./dedupe";
 
 const BASE =
   "🇬🇦🇬🇦.. APPARTEMENT BON STANDING À LOUER ANGONDJÉ APRÈS LA MOSQUÉE DE LA PAIX. 📌 CARACTÉRISTIQUES 🟦2 CHAMBRES AVEC PLACARDS 🟦 SALON 🟦 CUISINE 🟦 DOUCHE 🟦 TERRASSE. Loyer 250 000 FCFA, caution 2 mois. Contact 062 09 08 02";
@@ -125,5 +125,28 @@ describe("textes courts tronqués par le flux", () => {
 
   it("garde la comparaison par groupes de mots pour les textes longs", () => {
     expect(sameShortText(fingerprint(BASE), "Lewis", { ...candidate(BASE), author: "Lewis" })).toBe(false);
+  });
+});
+
+describe("repères de lieu dans un même quartier", () => {
+  const JIJI =
+    "🇬🇦..STUDIO PREMIÈRE MAIN À LOUER À ANGONDJÉ, DERRIÈRE PETRO JIJI.. 📌CARACTERISTIQUES 🟩CHAMBRE AVEC PLACARD 🟩SALON 🟩CUISINE 🟩DOUCHE_WC 🟩BALCON 🟩PARKING 🟩EN VOIE SECONDAIRE ➡️LOYER: 180.MILLE ➡️CONDITIONS: LOYER, CAUTION + FRAIS D'AGENCE";
+  const KIKINOUS = JIJI.replace("ANGONDJÉ, DERRIÈRE PETRO JIJI", "ANGONDJÉ CHÂTEAU, KIKINOUS");
+  const studio = { type_bien: "studio", prix: 180000, nb_chambres: 1 };
+
+  it("garde deux biens du même agent au même prix quand le repère diffère", () => {
+    expect(findTextDuplicate(fingerprint(KIKINOUS), [candidate(JIJI, studio)])).toBeNull();
+    expect(findListingDuplicate(fingerprint(KIKINOUS), key(studio), [candidate(JIJI, studio)])).toBeNull();
+  });
+
+  it("reconnaît toujours une republication au même repère, même réécrite", () => {
+    const rewritten = "Joli studio chez Petro Gigi à Angondjé : chambre, salon, cuisine, parking dans la barrière. 180 mille par mois";
+    expect(findListingDuplicate(fingerprint(rewritten), key(studio), [candidate(JIJI, studio)])?.kind).toBe("same_listing");
+  });
+
+  it("ne conclut rien quand un des textes ne cite aucun repère, ou qu'un repère est commun", () => {
+    expect(differentPlace(fingerprint("Studio à louer à Angondjé"), fingerprint(JIJI))).toBe(false);
+    expect(differentPlace(fingerprint("Appartement Angondjé Château, vers les Kikinous"), fingerprint("Appartement Angondjé Kikinous"))).toBe(false);
+    expect(differentPlace(fingerprint("Studio Okala avec château d'eau"), fingerprint(JIJI))).toBe(false);
   });
 });
