@@ -185,6 +185,47 @@ describe("ingestPost avec anti-doublons", () => {
   });
 });
 
+describe("annonce republiée par son agent", () => {
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  let tables: Record<string, Row[]>;
+  let client: never;
+  let index: DedupeIndex;
+  const first = hoursAgo(50);
+
+  beforeEach(async () => {
+    tables = { annonces: [], raw_posts: [] };
+    client = fakeClient(tables);
+    index = new DedupeIndex();
+    analyze.mockReset();
+    analyze.mockResolvedValue(sheet());
+    await ingestPost(client, post({ publishedAt: first }), index);
+  });
+
+  it("repart pour 60 heures et garde la première date", async () => {
+    const again = hoursAgo(1);
+    expect(await ingestPost(client, post({ postId: "p2", publishedAt: again }), index)).toBe("duplicate");
+    expect(await ingestPost(client, post({ postId: "p3", publishedAt: hoursAgo(0.5) }), index)).toBe("duplicate");
+    expect(tables.annonces).toHaveLength(1);
+    expect(String(tables.annonces[0].fb_posted_at) > again).toBe(true);
+    expect(tables.annonces[0].details).toMatchObject({ premiere_publication: first, diffusions: 3 });
+  });
+
+  it("reconnaît l'agent à son téléphone quand le texte est réécrit sous un autre nom", async () => {
+    const again = hoursAgo(1);
+    const rewritten = post({ postId: "p2", author: "Lewis", publishedAt: again, text: "Angondjé, joli deux chambres à louer tout de suite : 250 000 par mois. Appelez le 062090802 pour visiter." });
+    expect(await ingestPost(client, rewritten, index)).toBe("duplicate");
+    expect(tables.annonces[0].fb_posted_at).toBe(again);
+  });
+
+  it("n'est pas prolongée par la copie d'un autre diffuseur, ni par une publication plus ancienne ou à venir", async () => {
+    await ingestPost(client, post({ postId: "p2", author: "Autre", text: TEXT.replace("062 09 08 02", "077 55 44 33"), publishedAt: hoursAgo(1) }), index);
+    await ingestPost(client, post({ postId: "p3", publishedAt: hoursAgo(55) }), index);
+    await ingestPost(client, post({ postId: "p4", publishedAt: hoursAgo(-5) }), index);
+    await ingestPost(client, post({ postId: "p5", publishedAt: null }), index);
+    expect(tables.annonces[0].fb_posted_at).toBe(first);
+  });
+});
+
 describe("texte déjà lu", () => {
   const AD = "Hyundai IX35 à vendre, 4 500 000 F";
   const ad = (postId: string, extra: Partial<IngestInput> = {}): IngestInput => ({
@@ -295,6 +336,16 @@ describe("mergeExistingDuplicates", () => {
     expect(tables.annonces.map((a) => [a.id, a.status])).toEqual([["ancienne", "new"], ["repetition", "archived"], ["autre", "new"]]);
     expect(tables.raw_posts[0].annonce_id).toBe("ancienne");
     expect((tables.annonces[0].details as { diffusions: number }).diffusions).toBe(2);
+  });
+
+  it("donne à l'annonce gardée la date de la répétition la plus récente", async () => {
+    const tables = {
+      annonces: [annonce("ancienne", recent(3000), { fb_posted_at: recent(3000) }), annonce("repetition", recent(30), { fb_posted_at: recent(30) })],
+      raw_posts: [],
+    };
+    const latest = tables.annonces[1].fb_posted_at;
+    expect(await mergeExistingDuplicates(fakeClient(tables), new DedupeIndex(), "u1")).toBe(1);
+    expect(tables.annonces[0]).toMatchObject({ status: "new", fb_posted_at: latest });
   });
 
   it("ne touche ni aux favoris ni aux annonces déjà envoyées", async () => {

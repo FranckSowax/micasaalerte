@@ -1,5 +1,6 @@
 import { analyzePost, readImageText, type AIExtractionResult } from "./ai";
 import { annonceFieldsFromAnalysis, hasDetailsColumn } from "./annonce-fields";
+import { annonceDate } from "./annonce-lifetime";
 import { isRicherText, reanalyzeAnnonce } from "./complete-annonce";
 import { normalizePhone } from "./contacts";
 import {
@@ -10,6 +11,7 @@ import {
   type Candidate,
   type Fingerprint,
 } from "./dedupe";
+import { normalizeText } from "./extraction";
 import { IMAGE_TEXT_HEADING, shouldReadImages, withImageText } from "./ocr";
 import type { createServiceClient } from "./supabase/server";
 import { splitListings } from "./tiktok-text";
@@ -73,6 +75,8 @@ const MAX_SOURCES = 20;
 interface IndexedAnnonce extends Candidate {
   status: string;
   createdAt: string;
+  /** Dernière publication connue, d'où court la durée de vie de l'annonce (voir lib/annonce-lifetime). */
+  publishedAt: string | null;
   postId: string;
   url: string | null;
   author: string | null;
@@ -103,7 +107,7 @@ export class DedupeIndex {
     const { data } = await client
       .from("annonces")
       .select(
-        `id, status, created_at, fb_post_id, fb_post_url, fb_author_name, raw_text, type_offre, type_bien, prix, quartier, nb_chambres, telephone, whatsapp${withDetails ? ", details" : ""}`
+        `id, status, created_at, fb_posted_at, fb_post_id, fb_post_url, fb_author_name, raw_text, type_offre, type_bien, prix, quartier, nb_chambres, telephone, whatsapp${withDetails ? ", details" : ""}`
       )
       .eq("user_id", userId)
       .eq("ai_is_real_estate", true)
@@ -118,6 +122,7 @@ export class DedupeIndex {
         id: row.id as string,
         status: (row.status as string) || "new",
         createdAt: (row.created_at as string) || "",
+        publishedAt: (row.fb_posted_at as string | null) ?? null,
         postId: (row.fb_post_id as string) || "",
         url: (row.fb_post_url as string | null) ?? null,
         author: (row.fb_author_name as string | null) ?? null,
@@ -159,16 +164,42 @@ async function addSource(client: ServiceClient, annonceId: string, source: Sourc
     if (Object.keys(extra).some((k) => k !== "details")) await client.from("annonces").update(extra).eq("id", annonceId);
     return;
   }
-  const { data } = await client.from("annonces").select("details").eq("id", annonceId).maybeSingle();
+  const { data } = await client.from("annonces").select("details, fb_posted_at").eq("id", annonceId).maybeSingle();
   const details = (data?.details && typeof data.details === "object" ? data.details : {}) as Record<string, unknown>;
   const sources = Array.isArray(details.sources) ? (details.sources as SourceRef[]) : [];
   const { details: detailsPatch, ...columns } = extra as { details?: Record<string, unknown> };
 
+  // La date affichée devient celle de la dernière publication : la première est gardée à part.
+  const first = (columns as { fb_posted_at?: string }).fb_posted_at && !details.premiere_publication && data?.fb_posted_at ? { premiere_publication: data.fb_posted_at } : {};
+
   const next = sources.some((s) => s.post_id === source.post_id) ? sources : [...sources, source].slice(-MAX_SOURCES);
   await client
     .from("annonces")
-    .update({ ...columns, details: { ...details, ...(detailsPatch || {}), sources: next, diffusions: next.length + 1 } })
+    .update({ ...columns, details: { ...details, ...first, ...(detailsPatch || {}), sources: next, diffusions: next.length + 1 } })
     .eq("id", annonceId);
+}
+
+/** Même agent : même nom de diffuseur, ou un téléphone de l'annonce présent dans la publication. */
+function isSameAgent(annonce: IndexedAnnonce, author: string | null, text: string): boolean {
+  if (author && annonce.author && normalizeText(author) === normalizeText(annonce.author)) return true;
+  const digits = text.replace(/\D/g, "");
+  return annonce.phones.some((phone) => digits.includes(phone.replace(/\D/g, "").slice(-8)));
+}
+
+/**
+ * Nouvelle date de publication d'une annonce que son agent vient de republier ; vide s'il n'y a rien à changer.
+ *
+ * WHY: une republication est un doublon, donc sans effet. L'annonce disparaissait 60 heures après sa
+ * première publication alors que l'agent la proposait encore. Une copie par un autre diffuseur ne compte
+ * pas : elle ne prouve pas que le bien est toujours libre.
+ */
+function renewal(annonce: IndexedAnnonce, publishedAt: string | null, author: string | null, text: string): { fb_posted_at?: string } {
+  const time = publishedAt ? new Date(publishedAt).getTime() : NaN;
+  const current = annonceDate({ fb_posted_at: annonce.publishedAt, created_at: annonce.createdAt });
+  if (!Number.isFinite(time) || time > Date.now() || (current !== null && time <= current)) return {};
+  if (!isSameAgent(annonce, author, text)) return {};
+  annonce.publishedAt = new Date(time).toISOString();
+  return { fb_posted_at: annonce.publishedAt };
 }
 
 /** Rattache une publication en double à l'annonce qu'elle répète, sans créer d'annonce. */
@@ -387,7 +418,7 @@ async function publishText(
   if (textDuplicate) {
     input.onDetail?.(`même texte (${textDuplicate.score.toFixed(2)}) que ${(textDuplicate.candidate as IndexedAnnonce).postId}`);
     await linkDuplicate(client, rawPostId, textDuplicate.candidate.id);
-    await addSource(client, textDuplicate.candidate.id, sourceRef(input));
+    await addSource(client, textDuplicate.candidate.id, sourceRef(input), renewal(textDuplicate.candidate as IndexedAnnonce, input.publishedAt, input.author, text));
     return "duplicate";
   }
 
@@ -427,8 +458,9 @@ async function publishText(
     // Étape 2 : même fiche, ou même texte avec un prix modifié.
     const match = findListingDuplicate(fp, key, candidates);
     if (match) {
-      const target = match.candidate;
-      input.onDetail?.(`${match.kind} (${match.score.toFixed(2)}) avec ${(target as IndexedAnnonce).postId}`);
+      const target = match.candidate as IndexedAnnonce;
+      const renewed = renewal(target, input.publishedAt, input.author, text);
+      input.onDetail?.(`${match.kind} (${match.score.toFixed(2)}) avec ${target.postId}`);
       await linkDuplicate(client, rawPostId, target.id);
 
       if (match.kind === "price_update" && analysis.prix) {
@@ -437,6 +469,7 @@ async function publishText(
         const history = Array.isArray(details.historique_prix) ? details.historique_prix : [];
         // Nouvelle version de l'annonce : les abonnés concernés pourront être alertés du nouveau prix.
         await addSource(client, target.id, sourceRef(input), {
+          ...renewed,
           prix: analysis.prix,
           details: {
             version: (typeof details.version === "number" ? details.version : 1) + 1,
@@ -448,7 +481,7 @@ async function publishText(
         return "price_update";
       }
 
-      await addSource(client, target.id, sourceRef(input));
+      await addSource(client, target.id, sourceRef(input), renewed);
       return "duplicate";
     }
 
@@ -480,6 +513,7 @@ async function publishText(
         id: annonce.id as string,
         status: "new",
         createdAt: new Date().toISOString(),
+        publishedAt: input.publishedAt,
         postId: input.postId,
         url: input.url,
         author: input.author,
@@ -521,13 +555,8 @@ export async function mergeExistingDuplicates(client: ServiceClient, index: Dedu
 
     await client.from("annonces").update({ status: "archived" }).eq("id", annonce.id);
     await client.from("raw_posts").update({ annonce_id: match.candidate.id }).eq("annonce_id", annonce.id);
-    await addSource(client, match.candidate.id, {
-      post_id: annonce.postId,
-      url: annonce.url,
-      author: annonce.author,
-      source: "fusion",
-      at: new Date().toISOString(),
-    });
+    const source = { post_id: annonce.postId, url: annonce.url, author: annonce.author, source: "fusion", at: new Date().toISOString() };
+    await addSource(client, match.candidate.id, source, renewal(match.candidate as IndexedAnnonce, annonce.publishedAt, annonce.author, annonce.phones.join(" ")));
     index.remove(userId, annonce.id);
     merged++;
   }
