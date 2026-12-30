@@ -10,7 +10,10 @@ import type { Annonce, ClientDemand } from "@/types/database";
 // et après une modification de critères. Mêmes règles que le cron : pas de doublon, plafond
 // quotidien, annonces complètes ou à une seule information manquante.
 
-const RECENT_ANNONCES = 200;
+// Lecture page par page : Supabase ne renvoie pas plus de 1 000 lignes à la fois.
+const PAGE_SIZE = 500;
+// Garde-fou : bien au-delà du nombre d'annonces en ligne (60 heures de collecte).
+const MAX_PAGES = 10;
 
 type Client = ReturnType<typeof createServiceClient>;
 type Row = Record<string, unknown>;
@@ -35,7 +38,34 @@ export async function loadLearnedProfile(supabase: Client, sends: Row[]): Promis
 }
 
 /**
- * Annonces récentes qui correspondent aux critères de l'abonné et qu'il n'a pas encore reçues,
+ * Toutes les annonces en ligne de l'agence, des plus récentes aux plus anciennes.
+ * WHY: se limiter aux 200 dernières (environ 15 heures de collecte) privait l'abonné qui change de
+ * critères d'annonces encore en ligne, que le passage horaire ne rattrapait jamais.
+ */
+async function loadOnlineAnnonces(supabase: Client, userId: string): Promise<Annonce[]> {
+  const byId = new Map<string, Annonce>();
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await supabase
+      .from("annonces")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("ai_is_real_estate", true)
+      .neq("status", "archived")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+    // Une page illisible n'annule pas la sélection : on garde ce qui a déjà été lu.
+    if (error) console.error("Selection: annonces page failed:", error.message);
+    const rows = (data || []) as unknown as Annonce[];
+    // Une annonce collectée pendant la lecture décale les pages : la même peut revenir deux fois.
+    for (const row of rows) byId.set(row.id, row);
+    if (rows.length < PAGE_SIZE) break;
+  }
+  return [...byId.values()];
+}
+
+/**
+ * Annonces en ligne qui correspondent aux critères de l'abonné et qu'il n'a pas encore reçues,
  * les mieux notées d'abord. Vide si son accès est terminé.
  *
  * @example const picked = await pickForDemand(supabase, demand)
@@ -43,15 +73,8 @@ export async function loadLearnedProfile(supabase: Client, sends: Row[]): Promis
 export async function pickForDemand(supabase: Client, demand: ClientDemand, now: Date = new Date()): Promise<Annonce[]> {
   if (subscriptionState(demand, now).status === "expired") return [];
 
-  const [{ data: rows }, { data: sends }] = await Promise.all([
-    supabase
-      .from("annonces")
-      .select("*")
-      .eq("user_id", demand.user_id)
-      .eq("ai_is_real_estate", true)
-      .neq("status", "archived")
-      .order("created_at", { ascending: false })
-      .limit(RECENT_ANNONCES),
+  const [annonces, { data: sends }] = await Promise.all([
+    loadOnlineAnnonces(supabase, demand.user_id),
     supabase.from("client_demand_sends").select("*").eq("demand_id", demand.id),
   ]);
 
@@ -63,7 +86,7 @@ export async function pickForDemand(supabase: Client, demand: ClientDemand, now:
 
   const profile = await loadLearnedProfile(supabase, (sends || []) as Row[]);
   const candidates: { annonce: Annonce; score: number }[] = [];
-  for (const annonce of (rows || []) as unknown as Annonce[]) {
+  for (const annonce of annonces) {
     // Annonce de plus de 60 heures : plus proposée.
     if (isExpired(annonce, now)) continue;
     if (known.has(`${annonce.id}:${annonceVersion(annonce)}`)) continue;
