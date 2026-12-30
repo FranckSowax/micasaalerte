@@ -179,6 +179,24 @@ function positiveOrNull(n: number | null, max = MAX_MONTANT): number | null {
   return n !== null && n > 0 && n <= max ? n : null;
 }
 
+/** Au-delà, un loyer mensuel n'existe pas au Gabon : les plus hauts relevés sont de 15 000 000 F. */
+const LOYER_IMPOSSIBLE = 20_000_000;
+
+/**
+ * Corrige un loyer lu mille fois trop haut : « 120mill/mois » veut dire 120 000 F, pas 120 000 000 F.
+ * WHY: une vingtaine de loyers en « mill » lus en millions entre le 24 novembre et le 30 décembre 2026 ;
+ * à ce prix, l'annonce ne correspondait à la recherche d'aucun abonné. « millions » écrit en entier n'est
+ * pas touché : l'annonce est alors sans doute une vente mal classée.
+ *
+ * @example rentInThousands(120000000, "120mill/mois", "location") // 120000
+ */
+function rentInThousands(montant: number | null, extrait: string | null | undefined, transaction: string | null): number | null {
+  if (montant === null || montant < LOYER_IMPOSSIBLE || !extrait) return montant;
+  if (transaction !== "location" && transaction !== "location_meublee") return montant;
+  const ecrit = extrait.match(/(\d{2,3})\s?(?:mill|mil|mille|milles)(?![a-zà-ÿ])/i);
+  return ecrit && Number(ecrit[1]) * 1_000_000 === montant ? montant / 1000 : montant;
+}
+
 function countOrNull(n: number | null): number | null {
   return n !== null && Number.isInteger(n) && n >= 0 && n <= 50 ? n : null;
 }
@@ -248,7 +266,7 @@ export function sanitizeExtraction(raw: unknown, source: string, options: { trus
   for (const [champ, valeur] of Object.entries(parsed.confiance)) confiance[champ] = clamp01(valeur);
 
   const values: Record<ChampJustifie, string | number | null> = {
-    prix: positiveOrNull(parsed.prix),
+    prix: rentInThousands(positiveOrNull(parsed.prix), parsed.extraits.prix, parsed.transaction),
     charges: positiveOrNull(parsed.charges),
     caution: positiveOrNull(parsed.caution),
     ville: parsed.ville,
