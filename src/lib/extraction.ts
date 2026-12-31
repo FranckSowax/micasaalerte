@@ -153,7 +153,11 @@ const VILLES_ETRANGERES = [
   "abidjan", "cote d ivoire", "douala", "yaounde", "brazzaville", "kinshasa", "cotonou", "lome", "bamako", "ouagadougou", "casablanca",
   // Quartiers et villes relevés en décembre 2026 : l'annonce ne nomme souvent ni la grande ville ni le pays.
   "bingerville", "yamoussoukro", "tanghin", "tampouy", "mimboman", "ngousso", "biyem assi", "ndogbong", "ivandry", "godomey", "pointe noire",
+  // Relevés du 1er au 31 décembre 2026, jamais dans une publication portant un numéro gabonais.
+  "riviera faya", "angre", "djorogobite", "ndogpassi", "nkolmesseng", "somgande", "kamboinsin", "pazani", "fidjrosse", "agblangandan",
 ];
+const IMMEUBLE_COCODY = /\bimmeuble cocody\b/;
+const COCODY_SEUL = /\bcocody\b/;
 const SEUIL_CONFIANCE = 0.5;
 
 /** Minuscules, sans accents ni ponctuation superflue : sert à comparer extrait et source. */
@@ -302,8 +306,13 @@ export function sanitizeExtraction(raw: unknown, source: string, options: { trus
   // WHY: Likouala est un quartier du centre de Libreville, mais aussi un département du Congo :
   // le modèle a écarté un appartement « en ville Likouala » le 25 décembre 2026.
   const likoualaLibreville = normalizeText(parsed.extraits.hors_gabon ?? "").includes("likouala") && !haystack.includes(" congo ");
+  // WHY: l'immeuble Cocody est un repère de Libreville (Camp de Gaulle, Ambowé), mais Cocody est aussi
+  // une commune d'Abidjan : le modèle a écarté un appartement « derrière l'immeuble Cocody » le 31 décembre 2026.
+  const immeubleCocody = IMMEUBLE_COCODY.test(haystack) && !COCODY_SEUL.test(haystack.replace(IMMEUBLE_COCODY, " "));
+  const repereLocal = likoualaLibreville || (immeubleCocody && normalizeText(parsed.extraits.hors_gabon ?? "").includes("cocody"));
+  if (immeubleCocody && normalizeText(extraits.ville ?? "").includes("cocody")) values.ville = null;
   const horsGabon =
-    (parsed.hors_gabon && proven(parsed.extraits.hors_gabon) && !likoualaLibreville) ||
+    (parsed.hors_gabon && proven(parsed.extraits.hors_gabon) && !repereLocal) ||
     VILLES_ETRANGERES.some((v) => haystack.includes(` ${v} `));
 
   const contacts = extractContacts(source);
@@ -326,7 +335,7 @@ export function sanitizeExtraction(raw: unknown, source: string, options: { trus
     periodicite: prix !== null && transaction !== "vente" ? parsed.periodicite : null,
     charges: values.charges as number | null,
     caution: values.caution as number | null,
-    pays: parsed.pays,
+    pays: repereLocal && !horsGabon ? null : parsed.pays,
     ville: values.ville as string | null,
     quartier: values.quartier as string | null,
     adresse: values.adresse as string | null,
