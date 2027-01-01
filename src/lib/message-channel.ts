@@ -7,8 +7,9 @@ import { createServiceClient } from "@/lib/supabase/server";
 
 // Passerelle des messages aux abonnés depuis le retrait de WhatsApp (WAHA).
 // - Par défaut, un message devient une NOTIFICATION de l'application installée par l'abonné
-//   (fin d'accès, paiement confirmé…). Sans appareil abonné, il n'est pas remis.
-// - Seul le message de bienvenue de l'inscription part par E-MAIL (avec le lien de l'espace).
+//   (fin d'accès, paiement confirmé…). Sans appareil abonné, il n'est pas remis, sauf si
+//   l'appelant demande le secours par e-mail (`emailFallback` : fin d'accès, paiement validé).
+// - Le message de bienvenue de l'inscription part directement par E-MAIL (avec le lien de l'espace).
 // WHY: tous les envois passent déjà par un seul point d'entrée (sendWhatsAppMessage) : le
 // rediriger ici évite de réécrire chaque message d'un coup.
 
@@ -52,7 +53,7 @@ export async function sendMessageToApp(recipient: string, message: string): Prom
 }
 
 /**
- * Envoie un message par e-mail à l'abonné qui porte ce numéro (message de bienvenue de l'inscription).
+ * Envoie un message par e-mail à l'abonné qui porte ce numéro (bienvenue, ou secours d'une notification non remise).
  *
  * @example const sent = await sendMessageByEmail(demand.client_phone, formatClientLinkMessage({ welcome: true, ... }))
  */

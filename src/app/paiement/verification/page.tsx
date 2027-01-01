@@ -35,7 +35,7 @@ export default function PaymentVerificationPage() {
       const saved = window.localStorage.getItem(SPACE_KEY);
       if (saved && /^\/c\/[\w-]+$/.test(saved)) setSpacePath(saved);
     } catch {
-      // Stockage indisponible (navigation privée) : pas de bouton de retour, le lien WhatsApp reste valable.
+      // Stockage indisponible (navigation privée) : pas de bouton de retour, la connexion par e-mail reste possible.
     }
     if (!ref) {
       setView("unknown");
@@ -81,7 +81,7 @@ export default function PaymentVerificationPage() {
       {view === "success" ? "Ouvrir mon espace" : "Retour à mon espace"}
     </a>
   ) : (
-    <p className="text-sm text-[#6B615B]">Ouvrez votre espace avec le lien reçu sur WhatsApp.</p>
+    <a href="/login" className={BUTTON}>Me connecter à mon espace</a>
   );
 
   return (
@@ -98,7 +98,7 @@ export default function PaymentVerificationPage() {
           <>
             <CheckCircle2 className="mx-auto h-14 w-14 text-[#4A6741]" aria-hidden="true" />
             <h1 className="text-2xl font-extrabold">Paiement confirmé</h1>
-            <p className="text-base text-[#6B615B]">Votre accès est ouvert. Vous recevez la confirmation et vos annonces sur WhatsApp.</p>
+            <p className="text-base text-[#6B615B]">Votre accès est ouvert. Vos annonces vous attendent dans votre espace, et la confirmation vous est envoyée.</p>
             {back}
           </>
         )}
@@ -114,7 +114,7 @@ export default function PaymentVerificationPage() {
           <>
             <Clock className="mx-auto h-14 w-14 text-[#995C00]" aria-hidden="true" />
             <h1 className="text-2xl font-extrabold">Paiement en cours de contrôle</h1>
-            <p className="text-base text-[#6B615B]">Votre paiement est reçu mais doit être contrôlé par Mi Casa. Vous recevrez un message WhatsApp dès qu&apos;il est validé.</p>
+            <p className="text-base text-[#6B615B]">Votre paiement est reçu mais doit être contrôlé par Mi Casa. Vous serez prévenu par notification ou par e-mail dès qu&apos;il est validé.</p>
             {back}
           </>
         )}
@@ -122,7 +122,7 @@ export default function PaymentVerificationPage() {
           <>
             <Clock className="mx-auto h-14 w-14 text-[#995C00]" aria-hidden="true" />
             <h1 className="text-2xl font-extrabold">Paiement en cours de confirmation</h1>
-            <p className="text-base text-[#6B615B]">Vous pouvez fermer cette page : vous recevrez un message WhatsApp dès que votre paiement est validé.</p>
+            <p className="text-base text-[#6B615B]">Vous pouvez fermer cette page : vous serez prévenu par notification ou par e-mail dès que votre paiement est validé.</p>
             {back}
           </>
         )}
@@ -130,7 +130,7 @@ export default function PaymentVerificationPage() {
           <>
             <XCircle className="mx-auto h-14 w-14 text-[#6B615B]" aria-hidden="true" />
             <h1 className="text-2xl font-extrabold">Paiement introuvable</h1>
-            <p className="text-base text-[#6B615B]">Ce lien de vérification n&apos;est plus valable. Si vous avez payé, votre accès s&apos;ouvre tout seul et vous êtes prévenu sur WhatsApp.</p>
+            <p className="text-base text-[#6B615B]">Ce lien de vérification n&apos;est plus valable. Si vous avez payé, votre accès s&apos;ouvre tout seul et vous êtes prévenu par notification ou par e-mail.</p>
             {back}
           </>
         )}

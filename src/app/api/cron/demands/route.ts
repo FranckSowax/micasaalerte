@@ -4,7 +4,7 @@ import { emailMessageId, planAlertEmail, PUSH_MESSAGE_ID } from "@/lib/alert-ema
 import { isExpired } from "@/lib/annonce-lifetime";
 import { clientLink, generateAccessToken } from "@/lib/client-access";
 import { formatAccessEndedMessage, formatClientLinkMessage, sendWhatsAppMessage, isWahaConfigured, clientLinkImage, messagingChannel } from "@/lib/whatsapp";
-import { needsExpiryNotice, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
+import { expiryEmailAllowed, needsExpiryNotice, neverActivated, planOffer, subscriptionState, SUBSCRIPTION_PLANS } from "@/lib/subscription";
 import {
   DEFAULT_MAX_ALERTS_PER_DAY,
   isQuietHour,
@@ -259,7 +259,9 @@ async function handleCron(request: Request) {
             neverActive: neverActivated(demand),
             link: clientLink(token),
             offers: SUBSCRIPTION_PLANS.map(planOffer),
-          })
+          }),
+          // Sans notification remise, l'e-mail prend le relais : sinon l'abonné ne sait pas qu'il doit renouveler.
+          { emailFallback: expiryEmailAllowed(demand, now) }
         );
         if (notice.success) {
           await supabase.from("client_demands").update({ expiry_notified_at: now.toISOString() }).eq("id", demand.id);
