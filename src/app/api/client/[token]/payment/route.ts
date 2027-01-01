@@ -1,9 +1,10 @@
+import { notifyAgentMessage } from "@/lib/agent-notice";
 import { authorizeClient, withDeviceCookie } from "@/lib/client-auth";
 import { checkRateLimit } from "@/lib/request-limit";
 import { currentOrderReference } from "@/lib/payment-reference";
 import { findPlan, PLAN_IDS } from "@/lib/subscription";
 import { publicBaseUrl } from "@/lib/client-access";
-import { formatPaymentDeclaredMessage, isWahaConfigured, sendWhatsAppMessage } from "@/lib/whatsapp";
+import { formatPaymentDeclaredMessage } from "@/lib/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -71,23 +72,16 @@ export async function POST(request: Request, props: { params: Promise<{ token: s
     return NextResponse.json({ error: "Enregistrement impossible. Réessayez plus tard." }, { status: 500 });
   }
 
-  // Nouvelle déclaration : l'agent est prévenu sur son WhatsApp (numéro de ses Paramètres) pour
+  // Nouvelle déclaration : l'agent est prévenu (e-mail de son compte, ou WhatsApp si c'est le canal en service) pour
   // vérifier l'encaissement. Une correction de formule sur une déclaration déjà signalée ne le relance pas.
   // WHY: jamais bloquant — la déclaration est enregistrée et visible dans l'écran Paiements quoi qu'il arrive.
-  if (!pending && isWahaConfigured()) {
-    try {
-      const { data: agent } = await supabase.from("profiles").select("whatsapp_phone").eq("id", demand.user_id as string).maybeSingle();
-      const agentPhone = (agent?.whatsapp_phone as string | null) || null;
-      if (agentPhone) {
-        const client = `${(demand.client_name as string | null) || "Un abonné"} (${demand.client_phone as string})`;
-        await sendWhatsAppMessage(
-          agentPhone,
-          formatPaymentDeclaredMessage({ client, amount: plan.price, days: plan.days, reference, link: `${publicBaseUrl()}/admin/paiements` })
-        );
-      }
-    } catch (err) {
-      console.error("Agent payment notice failed:", err instanceof Error ? err.message : err);
-    }
+  if (!pending) {
+    const client = `${(demand.client_name as string | null) || "Un abonné"} (${demand.client_phone as string})`;
+    await notifyAgentMessage(
+      supabase,
+      demand.user_id as string,
+      formatPaymentDeclaredMessage({ client, amount: plan.price, days: plan.days, reference, link: `${publicBaseUrl()}/admin/paiements` })
+    );
   }
 
   return withDeviceCookie(NextResponse.json({ success: true }), newDeviceId);

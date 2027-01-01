@@ -1,8 +1,9 @@
 import { activateDemand } from "@/lib/activation";
+import { notifyAgentMessage } from "@/lib/agent-notice";
 import { publicBaseUrl } from "@/lib/client-access";
 import { ATTEMPT_EXPIRY_MS, checkStatus, isOnlineReference, portalConfig, PortalUnavailableError, publicStatus, type PublicStatus } from "@/lib/mobile-money";
 import type { createServiceClient } from "@/lib/supabase/server";
-import { formatOnlinePaymentMessage, isWahaConfigured, sendWhatsAppMessage } from "@/lib/whatsapp";
+import { formatOnlinePaymentMessage } from "@/lib/whatsapp";
 
 // Confirmation d'un paiement Mobile Money en ligne. Une seule fonction, appelée par la page de
 // retour de l'abonné, par la tâche de fond et par le bouton « Revérifier » de l'agent.
@@ -24,27 +25,20 @@ const OPEN = ["initiated", "a_verifier"];
 const REOPENABLE = ["initiated", "a_verifier", "failed", "expired"];
 
 async function notifyAgent(service: Service, payment: Row, demand: Row | null, kind: "paid" | "review", paidAmount: number | null): Promise<void> {
-  if (!isWahaConfigured()) return;
-  try {
-    const { data: agent } = await service.from("profiles").select("whatsapp_phone").eq("id", payment.user_id as string).maybeSingle();
-    const phone = (agent?.whatsapp_phone as string | null) || null;
-    if (!phone) return;
-    const client = demand ? `${(demand.client_name as string | null) || "Un abonné"} (${demand.client_phone as string})` : "Un abonné";
-    await sendWhatsAppMessage(
-      phone,
-      formatOnlinePaymentMessage({
-        kind,
-        client,
-        amount: payment.amount as number,
-        paidAmount,
-        days: payment.days as number,
-        reference: payment.reference as string,
-        link: `${publicBaseUrl()}/admin/paiements`,
-      })
-    );
-  } catch (err) {
-    console.error("Agent online payment notice failed:", err instanceof Error ? err.message : err);
-  }
+  const client = demand ? `${(demand.client_name as string | null) || "Un abonné"} (${demand.client_phone as string})` : "Un abonné";
+  await notifyAgentMessage(
+    service,
+    payment.user_id as string,
+    formatOnlinePaymentMessage({
+      kind,
+      client,
+      amount: payment.amount as number,
+      paidAmount,
+      days: payment.days as number,
+      reference: payment.reference as string,
+      link: `${publicBaseUrl()}/admin/paiements`,
+    })
+  );
 }
 
 /**
