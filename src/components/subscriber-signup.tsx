@@ -7,6 +7,7 @@ import { Nunito_Sans } from "next/font/google";
 import { ArrowLeft, Bell, CheckCircle2, Loader2 } from "lucide-react";
 import { criteriaError, CriteriaFields, criteriaPayload, criteriaSummary, EMPTY_CRITERIA, type CriteriaValue } from "@/components/criteria-form";
 import { InAppNotice } from "@/components/in-app-notice";
+import { trackSignupStep, type SignupStep } from "@/lib/signup-steps";
 import { DEFAULT_PLAN, planOffer } from "@/lib/subscription";
 
 // Inscription d'un nouvel abonné : trois étapes courtes (recherche, budget et lieu, coordonnées),
@@ -18,6 +19,7 @@ const font = Nunito_Sans({ subsets: ["latin"], display: "swap", adjustFontFallba
 type Step = 1 | 2 | 3 | "code" | "done";
 type Reply = { error?: string; code?: string; message?: string; spacePath?: string | null; firstSelection?: number };
 
+const TRACKED: Record<Step, SignupStep> = { 1: "recherche", 2: "budget", 3: "coordonnees", code: "code", done: "fini" };
 const DEFAULT_PHONE = "+241";
 const STEP_TITLES = ["Votre recherche", "Budget et emplacement", "Vos coordonnées"];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -73,6 +75,17 @@ export function SubscriberSignup({ userId }: { userId: string }) {
       // stockage plein ou refusé : sans conséquence
     }
   }, [restored, storageKey, criteria, name, phone, email, step]);
+
+  // Où les visiteurs s'arrêtent : chaque étape atteinte est comptée, sans aucune donnée saisie.
+  useEffect(() => {
+    if (restored) trackSignupStep(TRACKED[step]);
+  }, [restored, step]);
+
+  // « Commencé » = un premier appui sur un choix ou un bouton du formulaire, pas sur le lien de connexion.
+  const countStart = (e: React.MouseEvent) => {
+    const target = e.target as Element;
+    if (target.closest("button, input, label") && !target.closest("header")) trackSignupStep("commence");
+  };
 
   const go = (next: Step) => {
     setError(""); setInfo(""); setExists(false);
@@ -259,7 +272,7 @@ export function SubscriberSignup({ userId }: { userId: string }) {
   }
 
   return shell(
-    <form onSubmit={next} className="space-y-5 pb-36" noValidate>
+    <form onSubmit={next} onClickCapture={countStart} className="space-y-5 pb-36" noValidate>
       {step === 1 && (
         <header className="text-center space-y-2">
           <InAppNotice />
