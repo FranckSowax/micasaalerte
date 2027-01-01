@@ -168,6 +168,29 @@ describe("sanitizeExtraction", () => {
   });
 });
 
+describe("numéro de mobile étranger", () => {
+  const raw = { est_immobilier: true, transaction: "location", extraits: { immobilier: "à louer" } };
+  it.each([
+    ["Studio moderne à louer, 40mil*8 mois. Téléphone : 6 99 00 00 03", true],
+    ["Studio à louer ☎️653000059/657000039", true],
+    ["Appartement à louer 𝟔𝟗𝟑.𝟎𝟎.𝟗𝟎.𝟑𝟏", true],
+    ["Chambre à louer 699-000-003", true],
+    ["Terrain à louer WhatsApp ( +237)693000815", true],
+    // Numéros gabonais, avec ou sans le 0, ou mal coupés.
+    ["Studio à louer, 066 00 27 06", false],
+    ["Studio à louer, 66 00 27 06", false],
+    ["Studio à louer, 66 00 27 06 5000 la visite", false],
+    ["Studio à louer, 077 66 00 20 066 87 00 64", false],
+    ["Studio à louer, +241 66 00 27 06", false],
+    // Un numéro gabonais l'emporte : l'agent peut aussi donner un numéro étranger.
+    ["Studio à louer, 077 00 20 66, WhatsApp +237 693000815", false],
+    // Un prix n'est pas un numéro.
+    ["Villa à louer ou à vendre 650 000 000 FCFA", false],
+  ])("%s", (texte, attendu) => {
+    expect(sanitizeExtraction(raw, texte).hors_gabon).toBe(attendu);
+  });
+});
+
 describe("isListing", () => {
   it("retient une offre immobilière au Gabon", () => {
     expect(isListing(sanitizeExtraction(good, SOURCE))).toBe(true);

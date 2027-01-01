@@ -156,6 +156,16 @@ const VILLES_ETRANGERES = [
   // Relevés du 1er au 31 décembre 2026, jamais dans une publication portant un numéro gabonais.
   "riviera faya", "angre", "djorogobite", "ndogpassi", "nkolmesseng", "somgande", "kamboinsin", "pazani", "fidjrosse", "agblangandan",
 ];
+/**
+ * Numéro de mobile camerounais ou guinéen : 9 chiffres commençant par 65 à 69. Un numéro gabonais
+ * s'écrit 06x/07x (9 chiffres avec le 0) ou sur 8 chiffres sans le 0 : il ne peut pas être confondu.
+ * WHY: relevé du 20 novembre au 1er janvier 2027, 187 annonces sans numéro gabonais en portaient un ;
+ * une seule était au Gabon (numéro mal coupé : « 077 66 63 20 066 »), d'où le refus d'un début collé à d'autres chiffres.
+ */
+const MOBILE_ETRANGER = new RegExp(
+  "(?<!\\d)(?<!\\d[ .-])(?:(?:\\+|00)?237[ .-]?)?" +
+    "(?:6[5-9]\\d{7}(?!\\d)|(?:6[ .-][5-9]\\d(?:[ .-]?\\d{2}){3}|6[5-9]\\d(?:[ .-]\\d{2}){3}|6[5-9]\\d[ .-]\\d{3}[ .-](?!000)\\d{3})(?![ .-]?\\d))",
+);
 const IMMEUBLE_COCODY = /\bimmeuble cocody\b/;
 const COCODY_SEUL = /\bcocody\b/;
 const SEUIL_CONFIANCE = 0.5;
@@ -311,11 +321,13 @@ export function sanitizeExtraction(raw: unknown, source: string, options: { trus
   const immeubleCocody = IMMEUBLE_COCODY.test(haystack) && !COCODY_SEUL.test(haystack.replace(IMMEUBLE_COCODY, " "));
   const repereLocal = likoualaLibreville || (immeubleCocody && normalizeText(parsed.extraits.hors_gabon ?? "").includes("cocody"));
   if (immeubleCocody && normalizeText(extraits.ville ?? "").includes("cocody")) values.ville = null;
+  const contacts = extractContacts(source);
+  const numeroEtrangerSeul = !contacts.phones.some((p) => p.startsWith("+241")) && MOBILE_ETRANGER.test(source.normalize("NFKC"));
   const horsGabon =
+    numeroEtrangerSeul ||
     (parsed.hors_gabon && proven(parsed.extraits.hors_gabon) && !repereLocal) ||
     VILLES_ETRANGERES.some((v) => haystack.includes(` ${v} `));
 
-  const contacts = extractContacts(source);
   const transaction = parsed.transaction ?? "inconnu";
   const prix = values.prix as number | null;
 
