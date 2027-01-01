@@ -60,7 +60,7 @@ export interface EmailContent {
  * @example messageToEmail("*Mi Casa Gabon*\n\nBonjour Awa,\n3 nouvelles annonces.\nhttps://site/c/x").subject
  * // "3 nouvelles annonces."
  */
-export function messageToEmail(message: string): EmailContent {
+export function messageToEmail(message: string, options: { /** Texte du bouton posé sur un lien seul sur sa ligne. */ button?: string } = {}): EmailContent {
   const lines = message.replace(/\r/g, "").split("\n");
   const plain = lines.map(stripMarks);
   const subjectBase = (firstUsefulLine(message) || "Votre espace").replace(/\s*:$/, "");
@@ -71,7 +71,7 @@ export function messageToEmail(message: string): EmailContent {
     // Une ligne faite d'un seul lien devient un bouton, plus facile à toucher sur un téléphone.
     if (/^https:\/\/\S+$/.test(url)) {
       const safe = escapeHtml(url);
-      return `<a href="${safe}" style="display:inline-block;margin:8px 0;padding:12px 22px;border-radius:999px;background:#4A6741;color:#FAF8F5;font-weight:700;text-decoration:none">Ouvrir mon espace</a><br><span style="font-size:12px;color:#7A6F68">${safe}</span>`;
+      return `<a href="${safe}" style="display:inline-block;margin:8px 0;padding:12px 22px;border-radius:999px;background:#4A6741;color:#FAF8F5;font-weight:700;text-decoration:none">${escapeHtml(options.button ?? "Ouvrir mon espace")}</a><br><span style="font-size:12px;color:#7A6F68">${safe}</span>`;
     }
     return escapeHtml(line)
       .replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>")
