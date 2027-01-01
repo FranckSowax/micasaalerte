@@ -244,6 +244,24 @@ describe("matching par rayon", () => {
     expect(shouldSend(m, cherche())).toBe(false);
   });
 
+  it("écarte une annonce sans quartier située dans une autre ville", () => {
+    // Cas réel : studio à Port-Gentil proposé à un abonné qui cherche à Libreville, sans ville enregistrée.
+    for (const ville of ["Port-Gentil", "Port Gentil", "PORT-GENTIL"]) {
+      const m = matchDemand(annonce({ quartier: null, ville }), cherche());
+      expect(m.blockedBy).toContain("secteur");
+      expect(shouldSend(m, cherche())).toBe(false);
+      expect(shouldSendForCheck(m, cherche())).toBe(false);
+    }
+  });
+
+  it("garde en « À vérifier » une annonce sans quartier dans la même agglomération ou une ville inconnue", () => {
+    for (const ville of ["Libreville", "Akanda", "Owendo", "Ntoum", "Ville inconnue", null]) {
+      const m = matchDemand(annonce({ quartier: null, ville }), cherche());
+      expect(m.blockedBy).not.toContain("secteur");
+      expect(m.uncertain).toContain("secteur");
+    }
+  });
+
   it("respecte le rayon propre à l'abonné", () => {
     const okala = annonce({ quartier: "Okala", ville: null });
     expect(matchDemand(okala, cherche({ geo_radius_km: 2 })).score).toBe(0);
