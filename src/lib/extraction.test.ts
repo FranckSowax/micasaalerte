@@ -42,6 +42,19 @@ describe("sanitizeExtraction", () => {
     expect(e.confiance.quartier).toBe(0);
   });
 
+  it("lit « 120mill » comme 120 000 F pour un loyer, pas comme 120 millions", () => {
+    const loyer = (texte: string, extrait: string, prix: number, transaction = "location") =>
+      sanitizeExtraction({ ...good, transaction, prix, extraits: { ...good.extraits, prix: extrait } }, texte).prix;
+
+    expect(loyer("Local à louer, 120mill/mois", "120mill/mois", 120_000_000)).toBe(120_000);
+    expect(loyer("Studio à louer, 90 mille avec charges", "90 mille", 90_000_000)).toBe(90_000);
+    // Déjà bien lu, vente, ou « millions » écrit en entier : rien ne change.
+    expect(loyer("Local à louer, 120mill/mois", "120mill/mois", 120_000)).toBe(120_000);
+    expect(loyer("Maison à vendre, 45 mill", "45 mill", 45_000_000, "vente")).toBe(45_000_000);
+    expect(loyer("Villa, 900 millions", "900 millions", 900_000_000)).toBe(900_000_000);
+    expect(loyer("Immeuble à louer, loyer 15 000 000 F", "15 000 000 F", 15_000_000)).toBe(15_000_000);
+  });
+
   it("remet à null un prix sans extrait", () => {
     const e = sanitizeExtraction({ ...good, extraits: { quartier: "Okala" } }, SOURCE);
     expect(e.prix).toBeNull();
@@ -93,6 +106,20 @@ describe("sanitizeExtraction", () => {
     const likouala = { ...good, hors_gabon: true, extraits: { immobilier: "Appartement à louer", hors_gabon: "en ville Likouala" } };
     expect(sanitizeExtraction(likouala, "Appartement à louer en ville Likouala, 600 mille").hors_gabon).toBe(false);
     expect(sanitizeExtraction(likouala, "Appartement à louer en ville Likouala, Congo").hors_gabon).toBe(true);
+    // L'immeuble Cocody est un repère de Libreville ; Cocody seul est une commune d'Abidjan.
+    const cocody = {
+      ...good, hors_gabon: true, pays: "Côte d'Ivoire", ville: "Abidjan",
+      extraits: { immobilier: "Appartement à louer", ville: "Cocody", hors_gabon: "immeuble Cocody" },
+    };
+    const libreville = sanitizeExtraction(cocody, "Appartement à louer derrière l'immeuble Cocody, 250 000 F");
+    expect([libreville.hors_gabon, libreville.ville, libreville.pays]).toEqual([false, null, null]);
+    const abidjan = { ...cocody, extraits: { ...cocody.extraits, hors_gabon: "Cocody" } };
+    expect(sanitizeExtraction(abidjan, "Appartement à louer à Cocody, 250 000 F").hors_gabon).toBe(true);
+    expect(sanitizeExtraction(abidjan, "Appartement à louer, immeuble Cocody, commune de Cocody").hors_gabon).toBe(true);
+    // Quartiers étrangers que l'annonce cite sans nommer la ville ni le pays.
+    for (const lieu of ["Riviera Faya", "Angré", "Ndogpassi 2", "Somgandé", "Fidjrossè"]) {
+      expect(sanitizeExtraction(good, `Appartement à louer à ${lieu}`).hors_gabon).toBe(true);
+    }
     // Signalement du modèle sans extrait présent dans le texte : ignoré.
     expect(sanitizeExtraction({ ...good, hors_gabon: true, extraits: { ...good.extraits, hors_gabon: "Abidjan" } }, SOURCE).hors_gabon).toBe(false);
   });
