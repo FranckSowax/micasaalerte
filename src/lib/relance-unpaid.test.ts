@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { messageToEmail } from "./email-format";
 import { cleanUnpaidTemplate, DEFAULT_UNPAID_MESSAGE, fillUnpaidMessage, firstName, selectUnpaid, type UnpaidRow } from "./relance-unpaid";
 
 const NOW = new Date("2026-12-03T10:00:00Z");
@@ -62,9 +63,15 @@ describe("message de relance", () => {
 
   it("insère le prénom et le lien", () => {
     const text = fillUnpaidMessage(DEFAULT_UNPAID_MESSAGE, { name: "Andress", link: "https://exemple.test/c/tok" });
-    expect(text.startsWith("Bonjour Andress, c'est l'équipe")).toBe(true);
-    expect(text).toContain("activez-le ici : https://exemple.test/c/tok");
+    expect(text.startsWith("Bonjour Andress,\n")).toBe(true);
+    expect(text).toContain("activez-le ici :\nhttps://exemple.test/c/tok\n");
     expect(text).not.toMatch(/\{(prénom|lien)\}/);
+  });
+
+  it("donne un e-mail avec un objet clair et un bouton vers l'espace", () => {
+    const mail = messageToEmail(fillUnpaidMessage(DEFAULT_UNPAID_MESSAGE, { name: "Andress", link: "https://exemple.test/c/tok" }));
+    expect(mail.subject).toBe("Votre alerte logement est prête, mais votre accès n'est pas encore activé. · Mi Casa Gabon");
+    expect(mail.html).toContain('<a href="https://exemple.test/c/tok" style="display:inline-block');
   });
 
   it("dit simplement « Bonjour, » sans prénom", () => {

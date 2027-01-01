@@ -1,16 +1,18 @@
 import { NextResponse } from "next/server";
 import { clientLink } from "@/lib/client-access";
 import { inboxIdentity } from "@/lib/inbox-store";
-import { RELANCE_MAX_RECIPIENTS, RELANCE_PAUSE_MS, runRelance } from "@/lib/relance";
+import { RELANCE_MAX_RECIPIENTS, relancePauseMs, runRelance } from "@/lib/relance";
 import { cleanUnpaidTemplate, fillUnpaidMessage, selectUnpaid, UNPAID_WINDOW_DAYS, type UnpaidRow } from "@/lib/relance-unpaid";
 import { checkRateLimit } from "@/lib/request-limit";
 import { createServiceClient } from "@/lib/supabase/server";
-import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { messagingChannel, sendWhatsAppMessage } from "@/lib/whatsapp";
 
 // Relance des inscrits sans paiement (page Admin › Relance) : « list » montre qui recevrait le
 // message, « send » l'envoie aux personnes cochées, avec leur prénom et le lien de leur espace.
+// Sans WhatsApp, le message part en notification de l'application, sinon par e-mail.
 // Mêmes garde-fous que la relance par numéros : compte principal seulement, 10 personnes par envoi,
-// 20 s entre chacune, arrêt au premier frein de WhatsApp, 3 envois par heure (compteur commun).
+// une pause entre chacune (20 s sur WhatsApp), arrêt au premier frein de WhatsApp, 3 envois par
+// heure (compteur commun).
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -24,6 +26,7 @@ export async function POST(request: Request) {
 
   const body = ((await request.json().catch(() => null)) || {}) as Record<string, unknown>;
   const service = createServiceClient();
+  const channel = messagingChannel();
 
   const since = new Date(Date.now() - UNPAID_WINDOW_DAYS * 86_400_000).toISOString();
   const { data: demands, error } = await service
@@ -43,7 +46,7 @@ export async function POST(request: Request) {
   const attempted = new Set((payments ?? []).map((p) => String(p.demand_id)));
   const entries = selectUnpaid(rows.map((r) => ({ ...r, attempted: attempted.has(r.id) })));
 
-  if (body.action !== "send") return NextResponse.json({ entries });
+  if (body.action !== "send") return NextResponse.json({ entries, channel });
 
   const template = cleanUnpaidTemplate(body.message);
   if (!template) return NextResponse.json({ entries, error: "Message vide, trop long ou sans {lien}." }, { status: 400 });
@@ -62,8 +65,8 @@ export async function POST(request: Request) {
 
   const results = await runRelance(
     recipients.map((e) => e.phone),
-    (phone) => sendWhatsAppMessage(phone, messages.get(phone) as string, { author: { id: me.id, name: me.name } }),
-    () => new Promise((resolve) => setTimeout(resolve, RELANCE_PAUSE_MS))
+    (phone) => sendWhatsAppMessage(phone, messages.get(phone) as string, { author: { id: me.id, name: me.name }, emailFallback: true }),
+    () => new Promise((resolve) => setTimeout(resolve, relancePauseMs(channel)))
   );
   const names = new Map(recipients.map((e) => [e.phone, e.name]));
   return NextResponse.json({ entries, results: results.map((r) => ({ ...r, name: names.get(r.phone) || "" })) });

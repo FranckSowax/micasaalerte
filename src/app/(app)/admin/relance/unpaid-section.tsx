@@ -12,7 +12,7 @@ import { DEFAULT_UNPAID_MESSAGE } from "@/lib/relance-unpaid-message";
 // de payer sont décochées (à traiter à la main dans la Messagerie).
 
 const MAX_PER_SEND = 10;
-const PAUSE_SECONDS = 20;
+const PAUSE_SECONDS = { app: 1, whatsapp: 20 };
 
 interface SendResult {
   phone: string;
@@ -31,6 +31,7 @@ function formatDay(iso: string | null): string {
 
 export function UnpaidRelanceSection() {
   const [entries, setEntries] = useState<UnpaidEntry[] | null>(null);
+  const [channel, setChannel] = useState<"app" | "whatsapp">("app");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState(DEFAULT_UNPAID_MESSAGE);
   const [results, setResults] = useState<SendResult[] | null>(null);
@@ -46,9 +47,10 @@ export function UnpaidRelanceSection() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ids: Array.from(selected), message }),
       });
-      const data = (await response.json().catch(() => ({}))) as { entries?: UnpaidEntry[]; results?: SendResult[]; error?: string };
+      const data = (await response.json().catch(() => ({}))) as { entries?: UnpaidEntry[]; channel?: "app" | "whatsapp" | null; results?: SendResult[]; error?: string };
       if (data.entries && action === "list") {
         setEntries(data.entries);
+        if (data.channel) setChannel(data.channel);
         // Par défaut : ceux qui n'ont jamais essayé de payer, dans la limite d'un envoi.
         setSelected(new Set(data.entries.filter((e) => !e.attempted).slice(0, MAX_PER_SEND).map((e) => e.id)));
       }
@@ -76,7 +78,7 @@ export function UnpaidRelanceSection() {
   const count = selected.size;
   const tooMany = count > MAX_PER_SEND;
   const send = () => {
-    if (!window.confirm(`Envoyer la relance sur WhatsApp à ${count} personne${count > 1 ? "s" : ""} ?`)) return;
+    if (!window.confirm(`Envoyer la relance ${channel === "app" ? "par notification ou e-mail" : "sur WhatsApp"} à ${count} personne${count > 1 ? "s" : ""} ?`)) return;
     void call("send");
   };
 
@@ -91,7 +93,7 @@ export function UnpaidRelanceSection() {
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
           Inscrits des 30 derniers jours qui n&apos;ont jamais activé leur accès. Chacun reçoit le message avec son prénom et le lien
-          de son espace. Ceux qui ont déjà essayé de payer sont décochés : répondez-leur plutôt dans la Messagerie.
+          de son espace{channel === "app" ? ", en notification de l'application ou, à défaut, par e-mail" : ", sur WhatsApp"}. Ceux qui ont déjà essayé de payer sont décochés : répondez-leur plutôt dans la Messagerie.
         </p>
 
         {entries === null && busy === "list" && <p className="text-sm text-muted-foreground">Chargement…</p>}
@@ -131,7 +133,7 @@ export function UnpaidRelanceSection() {
         <Button onClick={send} disabled={busy !== null || count === 0 || tooMany || !message.includes("{lien}")}>
           {busy === "send" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
           {busy === "send"
-            ? `Envoi en cours… (jusqu'à ${Math.ceil((count * PAUSE_SECONDS) / 60)} min)`
+            ? `Envoi en cours… (jusqu'à ${Math.ceil((count * PAUSE_SECONDS[channel]) / 60)} min)`
             : `Relancer ${count} personne${count > 1 ? "s" : ""}`}
         </Button>
         {tooMany && <p className="text-sm text-destructive">{MAX_PER_SEND} personnes au plus par envoi : décochez-en quelques-unes.</p>}

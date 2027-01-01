@@ -1,5 +1,6 @@
 import { isValidPhone, normalizePhone, phoneLookupVariants } from "./login-otp";
-import { alternateGabonChatId, isNotOnWhatsApp, isWhatsAppRateLimited } from "./whatsapp";
+import { isNotDelivered } from "./message-channel";
+import { alternateGabonChatId, isNotOnWhatsApp, isWhatsAppRateLimited, type MessagingChannel } from "./whatsapp";
 
 // Relance ponctuelle de personnes qui n'ont pas pu recevoir leur code (numéro refusé par WhatsApp).
 // WHY: envoi à de vrais clients — la liste est vérifiée avant tout envoi, plafonnée, sans doublon,
@@ -14,6 +15,13 @@ export const RELANCE_MAX_MESSAGE = 1000;
  * chez WhatsApp (deux avec l'ancienne numérotation), et WhatsApp les limite.
  */
 export const RELANCE_PAUSE_MS = 20_000;
+/** Pause en mode application : notification ou e-mail, Resend ne limite que les envois par seconde. */
+const RELANCE_APP_PAUSE_MS = 1_000;
+
+/** @example relancePauseMs(messagingChannel()) // 1000 quand l'application remplace WhatsApp */
+export function relancePauseMs(channel: MessagingChannel | null): number {
+  return channel === "app" ? RELANCE_APP_PAUSE_MS : RELANCE_PAUSE_MS;
+}
 
 export type RelanceStatus = "send" | "client" | "invalid" | "duplicate";
 
@@ -88,7 +96,8 @@ export interface RelanceResult {
 const REASON_NOT_ON_WHATSAPP = "Pas de WhatsApp sur ce numéro, ni sur l'ancien";
 const REASON_RATE_LIMITED = "WhatsApp freine les envois : réessayez dans quelques heures";
 const REASON_NOT_SENT = "Pas envoyé : relance arrêtée, WhatsApp freine";
-const REASON_REFUSED = "Envoi refusé par WhatsApp";
+const REASON_UNREACHABLE = "Ni notification ni adresse e-mail";
+const REASON_REFUSED = "Envoi refusé, réessayez plus tard";
 
 /**
  * Envoie le message à chaque destinataire, l'un après l'autre, et s'arrête au premier frein de
@@ -116,7 +125,8 @@ export async function runRelance(
       for (const rest of phones.slice(index + 1)) results.push({ phone: rest, ok: false, reason: REASON_NOT_SENT });
       break;
     }
-    results.push({ phone, ok: false, reason: isNotOnWhatsApp(sent.error) ? REASON_NOT_ON_WHATSAPP : REASON_REFUSED });
+    const reason = isNotDelivered(sent.error) ? REASON_UNREACHABLE : isNotOnWhatsApp(sent.error) ? REASON_NOT_ON_WHATSAPP : REASON_REFUSED;
+    results.push({ phone, ok: false, reason });
   }
   return results;
 }
