@@ -11,7 +11,7 @@ import {
 } from "@/lib/relance";
 import { checkRateLimit } from "@/lib/request-limit";
 import { createServiceClient } from "@/lib/supabase/server";
-import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { messagingChannel, sendWhatsAppMessage } from "@/lib/whatsapp";
 
 // Relance ponctuelle (page Admin › Relance) : « check » montre la liste telle qu'elle partirait,
 // « send » envoie (10 personnes, 20 s entre chacune). Réservée au compte principal ; jamais à l'assistant connecté par clé.
@@ -25,6 +25,12 @@ export async function POST(request: Request) {
   const me = await inboxIdentity();
   if (!me || me.machine) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   if (!me.isOwner) return NextResponse.json({ error: "Seul le compte principal peut envoyer une relance." }, { status: 403 });
+
+  // WHY: cette liste ne garde que des personnes NON inscrites ; sans WhatsApp, ni l'application ni
+  // l'e-mail ne peuvent les joindre. Mieux vaut le dire que d'afficher dix échecs.
+  if (messagingChannel() !== "whatsapp") {
+    return NextResponse.json({ error: "WhatsApp n'est pas en service : les personnes non inscrites ne peuvent pas être jointes depuis cette page." }, { status: 409 });
+  }
 
   const body = ((await request.json().catch(() => null)) || {}) as Record<string, unknown>;
   const send = body.action === "send";

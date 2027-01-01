@@ -72,15 +72,21 @@ export default function RelancePage() {
       <div>
         <h1 className="text-2xl font-bold">Relance</h1>
         <p className="text-sm text-muted-foreground">
-          Un message WhatsApp aux inscrits qui n&apos;ont pas encore payé, ou à des personnes qui n&apos;ont pas pu s&apos;inscrire. Si le numéro n&apos;a pas WhatsApp, l&apos;envoi essaie
-          l&apos;ancienne numérotation (241 07 / 241 06…). Dix personnes par envoi, 20 secondes entre chacune ; la relance
-          s&apos;arrête d&apos;elle-même si WhatsApp freine. Trois envois par heure au plus.
+          Un message aux inscrits qui n&apos;ont pas encore payé, ou à des personnes qui n&apos;ont pas pu s&apos;inscrire. Dix personnes
+          par envoi, trois envois par heure au plus.
         </p>
       </div>
 
       <UnpaidRelanceSection />
 
-      <h2 className="pt-2 text-lg font-semibold">Relance par numéros</h2>
+      <div className="pt-2">
+        <h2 className="text-lg font-semibold">Relance par numéros</h2>
+        <p className="text-sm text-muted-foreground">
+          Pour des personnes non inscrites : cet envoi passe seulement par WhatsApp et ne fonctionne que si WhatsApp est en service.
+          L&apos;ancienne numérotation (241 07 / 241 06…) est essayée aussi, avec 20 secondes entre chaque personne ; la relance
+          s&apos;arrête d&apos;elle-même si WhatsApp freine.
+        </p>
+      </div>
 
       <Card>
         <CardHeader>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanRelanceMessage, markClients, parseRelanceNumbers, RELANCE_MAX_MESSAGE, relanceLookupVariants, runRelance } from "./relance";
+import { NOT_DELIVERED_ERROR } from "./message-channel";
+import { cleanRelanceMessage, markClients, parseRelanceNumbers, RELANCE_MAX_MESSAGE, relanceLookupVariants, relancePauseMs, runRelance } from "./relance";
 
 describe("liste de relance", () => {
   it("normalise, retire le 0 après 241 et signale doublons et numéros invalides", () => {
@@ -53,5 +54,18 @@ describe("envoi de la relance", () => {
     expect(results[1].reason).toContain("Pas de WhatsApp");
     expect(results[2].reason).toContain("freine");
     expect(results[3].reason).toContain("Pas envoyé");
+  });
+
+  it("dit quand une personne n'a ni notification ni e-mail, et continue avec les suivantes", async () => {
+    const answers = [{ success: false, error: NOT_DELIVERED_ERROR }, { success: false, error: "Resend 500 : refus" }, { success: true }];
+    const results = await runRelance(["a", "b", "c"], async () => answers.shift() ?? { success: true }, async () => undefined);
+    expect(results.map((r) => r.ok)).toEqual([false, false, true]);
+    expect(results[0].reason).toBe("Ni notification ni adresse e-mail");
+    expect(results[1].reason).not.toContain("WhatsApp");
+  });
+
+  it("garde 20 s entre deux envois WhatsApp, une seconde dans l'application", () => {
+    expect(relancePauseMs("whatsapp")).toBe(20_000);
+    expect(relancePauseMs("app")).toBe(1_000);
   });
 });
