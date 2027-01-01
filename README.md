@@ -169,6 +169,9 @@ publication.
   client est prevenu sur WhatsApp. Aucun paiement en ligne automatique pour l'instant.
 - **Modification des criteres** : depuis son espace, le client modifie type, budget, chambres, secteur et
   exigences ; les nouveaux criteres s'appliquent aux envois suivants.
+- **Mesure de l'inscription** (`src/lib/signup-steps.ts`) : chaque etape atteinte (`recherche`, `commence`, `budget`,
+  `coordonnees`, `code`, `fini`) appelle une fois par onglet `POST /api/inscription/etape/<etape>`, sans donnee. Les
+  passages se comptent dans les journaux HTTP de Railway (`http{path=/api/inscription/etape/*} rollup count by path`).
 
 - **Perimetre** : seules les offres situees au Gabon deviennent des annonces. Les recherches de biens
   (« je cherche un studio ») et les biens a l'etranger sont ecartes.
