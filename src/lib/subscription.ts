@@ -180,6 +180,21 @@ export function needsExpiryNotice(demand: SubscriptionFields, now: Date = new Da
   return end !== null && notified < end;
 }
 
+/** Au-delà, la fin d'accès n'est plus annoncée par e-mail. */
+export const EXPIRY_EMAIL_MAX_AGE_MS = 7 * DAY_MS;
+
+/**
+ * La fin d'accès est-elle assez récente pour être annoncée par e-mail ?
+ * WHY: avant ce secours, des fins d'accès n'ont jamais été annoncées ; « votre abonnement est
+ * terminé » n'a plus de sens des semaines après, et ne doit pas partir d'un coup à tous les anciens.
+ *
+ * @example expiryEmailAllowed(demand) // false si l'accès est terminé depuis un mois
+ */
+export function expiryEmailAllowed(demand: SubscriptionFields, now: Date = new Date()): boolean {
+  const end = toMs(subscriptionState(demand, now).endsAt);
+  return end !== null && end <= now.getTime() && now.getTime() - end <= EXPIRY_EMAIL_MAX_AGE_MS;
+}
+
 /** Date lisible à l'heure de Libreville, pour les messages WhatsApp. */
 export function formatDeadline(iso: string): string {
   return new Intl.DateTimeFormat("fr-FR", {

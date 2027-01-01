@@ -55,9 +55,10 @@ export async function activateDemand(service: Service, demand: Row, days: number
       until: formatDeadline(paidUntil),
       link: clientLink(token),
       count: picked.length,
-    })
+    }),
+    { emailFallback: true }
   );
-  if (!sent.success) console.error("Activation WhatsApp send failed:", sent.error);
+  if (!sent.success) console.error("Activation message failed:", sent.error);
 
   // Enregistrées même si le message a échoué : l'abonné les trouve dans son espace.
   const added = picked.length ? await recordSelection(service, active, picked, sent.success && sent.messageId ? sent.messageId : "activation") : 0;

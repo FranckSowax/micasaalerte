@@ -277,8 +277,8 @@ export type MessagingChannel = "app" | "whatsapp";
 /**
  * Canal d'envoi en service : l'application (« app ») dès que la connexion par e-mail est
  * configurée (RESEND_API_KEY), sinon WhatsApp (WAHA_API_URL et WAHA_API_KEY), sinon aucun.
- * En mode « app », les messages sont des notifications de l'application installée ; seuls le code
- * de connexion et le message de bienvenue de l'inscription partent par e-mail.
+ * En mode « app », les messages sont des notifications de l'application installée. Partent par e-mail :
+ * le code de connexion, la bienvenue, et la fin d'accès ou le paiement validé sans notification remise.
  * WHY: WhatsApp est retiré ; tant que le code WAHA existe encore, l'application est prioritaire
  * pour qu'aucun message ne reparte par WhatsApp.
  */
@@ -368,6 +368,12 @@ export async function sendWhatsAppMessage(
     /** Mode « app » : ce message part par e-mail et non en notification (bienvenue de l'inscription). */
     email?: boolean;
     /**
+     * Mode « app » : notification d'abord, puis e-mail si aucun appareil ne l'a reçue.
+     * WHY: peu d'abonnés activent les notifications ; un message qui compte (fin d'accès, paiement
+     * validé) ne doit pas se perdre pour autant.
+     */
+    emailFallback?: boolean;
+    /**
      * Réponse écrite depuis la messagerie : elle part toujours par WhatsApp, là où le client a écrit.
      * WHY: réservé aux réponses individuelles ; les envois automatiques et groupés restent dans l'application.
      */
@@ -377,7 +383,8 @@ export async function sendWhatsAppMessage(
   // Application en service : le message devient une notification pour l'abonné qui porte ce
   // numéro (ou un e-mail, pour le seul message de bienvenue).
   if (!options.inboxReply && messagingChannel() === "app") {
-    const delivered = options.email ? await sendMessageByEmail(recipient, message) : await sendMessageToApp(recipient, message);
+    let delivered = options.email ? await sendMessageByEmail(recipient, message) : await sendMessageToApp(recipient, message);
+    if (options.emailFallback && !options.email && !delivered.success) delivered = await sendMessageByEmail(recipient, message);
     // Destinataire sans appareil abonné ni adresse : rien à inscrire dans le journal des envois.
     if (options.log !== false && !isNotDelivered(delivered.error)) await logSend(delivered);
     return delivered;
