@@ -23,6 +23,12 @@ const UNKNOWN = 0.5;
 const WEIGHTS = { quartier: 35, meuble: 15, climatise: 10, parking: 10, surface: 10, motsCles: 20, equipement: 5 } as const;
 
 /**
+ * Marge, en km, au-delà du rayon demandé, avant de considérer qu'une annonce située seulement par
+ * sa ville est ailleurs. Large, car le centre d'une ville ne dit pas où se trouve le bien.
+ */
+const OTHER_CITY_MARGIN_KM = 50;
+
+/**
  * Équipements cochés dans le formulaire et repérés dans le texte de l'annonce (pas de champ dédié).
  * `key` : libellé de l'option, normalisé ; `words` : formulations rencontrées dans les annonces.
  */
@@ -226,7 +232,16 @@ export function matchDemand(annonce: Annonce, demand: ClientDemand): MatchResult
       if (!inside) blockedBy.push("secteur");
     } else {
       // Pas de distance calculable : on compare les noms.
-      if (!quartier) {
+      // WHY: une annonce sans quartier mais située dans une autre ville (Port-Gentil pour une
+      // recherche à Libreville) n'est pas un doute : aucun quartier demandé ne peut s'y trouver.
+      const cityKm =
+        !quartier && point?.precision === "ville" && prefs.centers.length
+          ? Math.min(...prefs.centers.map((center) => distanceKm(point, center)))
+          : null;
+      if (cityKm !== null && cityKm > prefs.radiusKm + OTHER_CITY_MARGIN_KM) {
+        add(WEIGHTS.quartier, 0, "quartier demandé");
+        blockedBy.push("secteur");
+      } else if (!quartier) {
         // L'annonce ne donne aucun quartier : on ne peut ni confirmer ni exclure le secteur.
         // C'est un doute décisif, pas un refus.
         add(WEIGHTS.quartier, UNKNOWN, "quartier demandé");
